@@ -274,11 +274,18 @@
   document.title = 'Haardvuur · ' + room;
 
   // cool: wachttijd (ms) voor de zware dingen, zodat het niet één grote explosie wordt
+  // houtsoorten: p = [brandduur, hitte, vonken] op 5
   const KINDS = [
-    { id: 'log', label: 'Blok hout', cat: 'hout' },
-    { id: 'sticks', label: 'Takken', cat: 'hout' },
-    { id: 'cone', label: 'Dennenappel', cat: 'hout' },
-    { id: 'bat', label: 'Baseballbat', cat: 'hout' },
+    { id: 'oak', label: 'Eik', cat: 'hout', p: [5, 4, 1], info: 'Brandt lang en heet, met een mooie gloed.' },
+    { id: 'beech', label: 'Beuk', cat: 'hout', p: [4, 5, 1], info: 'Heet en rustig: het klassieke haardhout.' },
+    { id: 'birch', label: 'Berk', cat: 'hout', p: [2, 4, 2], info: 'Hoge, heldere vlammen. Steekt makkelijk aan.' },
+    { id: 'pine', label: 'Den', cat: 'hout', p: [1, 3, 5], info: 'Knettert en spat: veel vonken en wat meer rook.' },
+    { id: 'ash', label: 'Es', cat: 'hout', p: [3, 4, 2], info: 'Brandt gelijkmatig, zelfs als het nog wat vers is.' },
+    { id: 'cherry', label: 'Kers', cat: 'hout', p: [4, 3, 2], info: 'Rustige, warme vlam. Ruikt zoet.' },
+    { id: 'sticks', label: 'Takken', cat: 'aanmaak' },
+    { id: 'cone', label: 'Dennenappel', cat: 'aanmaak' },
+    { id: 'pallet', label: 'Europallet', cat: 'aanmaak', cool: 3000 },
+    { id: 'bat', label: 'Baseballbat', cat: 'aanmaak' },
     { id: 'tire', label: 'Autoband', cat: 'afval', cool: 2500 },
     { id: 'bag', label: 'Vuilzak', cat: 'afval', cool: 1500 },
     { id: 'plastic', label: 'Plastiek', cat: 'afval', cool: 1500 },
@@ -292,11 +299,18 @@
     { id: 'flour', label: 'Zak meel', cat: 'blus', cool: 5000 },
     { id: 'water', label: 'Emmer water', cat: 'blus', cool: 6000 },
   ];
-  const CATS = [['hout', 'Hout'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen']];
+  const CATS = [['hout', 'Hout'], ['aanmaak', 'Aanmaak'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen']];
   const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds'), cats = $('#cats');
-  let kind = 'log', cat = 'hout', busy = false, count = 0, status = 'connecting';
+  let kind = 'oak', cat = 'hout', busy = false, count = 0, status = 'connecting';
   const lastThrow = {};
   try { const k = localStorage.getItem('haardvuur.kind'); if (KINDS.some((x) => x.id === k)) kind = k; } catch (e) { /* geen opslag */ }
+
+  // gerenderde 3D-afbeelding; lukt die niet, dan de tekening
+  const img = (k, small) => '<img src="/img/items/' + k + (small ? '-s' : '') + '.webp" alt="" draggable="false" data-k="' + k + '">';
+  document.addEventListener('error', (e) => {
+    const t = e.target;
+    if (t && t.tagName === 'IMG' && t.dataset.k) t.outerHTML = woodSVG(SVGS[t.dataset.k] ? t.dataset.k : 'log');
+  }, true);
   cat = KINDS.find((x) => x.id === kind).cat;
 
   // ---------------------------------------------------------------- naam
@@ -331,7 +345,7 @@
   for (const k of KINDS) {
     const b = document.createElement('button');
     b.type = 'button'; b.dataset.kind = k.id; b.dataset.cat = k.cat;
-    b.innerHTML = '<span class="ico">' + woodSVG(k.id) + '</span>' + k.label;
+    b.innerHTML = '<span class="ico">' + img(k.id, true) + '</span>' + k.label;
     b.addEventListener('click', () => selectKind(k.id));
     nav.appendChild(b);
   }
@@ -351,9 +365,17 @@
   selectCat(cat);
 
   function freshWood(animate) {
-    wood.className = 'k-' + kind;
-    wood.innerHTML = woodSVG(kind);
+    wood.className = 'photo';
+    wood.innerHTML = img(kind, false);
     wood.style.opacity = '1';
+    // eigenschappen van de houtsoort
+    const k = KINDS.find((x) => x.id === kind), pe = $('#props');
+    if (k.p) {
+      const bar = (n) => '<span class="dots">' + '●'.repeat(n) + '<i>' + '●'.repeat(5 - n) + '</i></span>';
+      pe.innerHTML = '<b>' + k.label + '</b><span class="pinfo">' + k.info + '</span>' +
+        '<span class="prow"><span>Brandduur ' + bar(k.p[0]) + '</span><span>Hitte ' + bar(k.p[1]) + '</span><span>Vonken ' + bar(k.p[2]) + '</span></span>';
+      pe.hidden = false;
+    } else pe.hidden = true;
     if (!animate) { wood.style.transition = 'none'; wood.style.transform = ''; return; }
     wood.style.transition = 'none';
     wood.style.transform = 'translateY(60vh)';

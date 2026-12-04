@@ -7,6 +7,7 @@ import { initItemTextures, buildItem, applyBurn, DEFS } from './3d/items.js';
 import { shared } from './3d/materials.js';
 import { Post } from './3d/post.js';
 import { createAudio } from './3d/audio.js';
+import { loadPhotos, setMaxAnisotropy } from './3d/photo.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -16,12 +17,13 @@ const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- kwaliteit (zakt vanzelf op trage tv's)
 const TIERS = {
-  low:    { height: 540, post: false, shadows: false, size: 0, samples: 0 },
-  medium: { height: 720, post: true, shadows: true, size: 512, samples: 0 },
-  high:   { height: 1080, post: true, shadows: true, size: 1024, samples: 4 },
+  low:    { height: 720, post: false, shadows: false, size: 0, samples: 0, fxaa: false },
+  medium: { height: 900, post: true, shadows: true, size: 512, samples: 0, fxaa: true },
+  high:   { height: 1080, post: true, shadows: true, size: 1024, samples: 0, fxaa: true },
+  ultra:  { height: 1440, post: true, shadows: true, size: 1024, samples: 4, fxaa: false },
 };
-const ORDER = ['low', 'medium', 'high'];
-let tierName = { hd: 'high', high: 'high', low: 'low', medium: 'medium' }[params.get('q')] || 'medium';
+const ORDER = ['low', 'medium', 'high', 'ultra'];
+let tierName = { hd: 'high', high: 'high', low: 'low', medium: 'medium', ultra: 'ultra' }[params.get('q')] || 'high';
 const tierLocked = params.has('q');
 
 // ---------------------------------------------------------------- renderer, camera, licht
@@ -29,6 +31,7 @@ const canvas = document.getElementById('scene3d');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+window.__haard3dReady = true;   // 3D werkt: de pagina hoeft niet terug te vallen op de 2D-versie
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020100);
@@ -36,8 +39,9 @@ const fog = new THREE.FogExp2(0x070403, 0.03);
 scene.fog = fog;
 const ZOOM = parseFloat(params.get('zoom')) || 1;
 const camera = new THREE.PerspectiveCamera(38 / ZOOM, 16 / 9, 0.05, 30);
-const CAM = new THREE.Vector3(0, 0.98, 3.25);
-const LOOK = ZOOM > 1 ? new THREE.Vector3(0, 0.42, -0.15) : new THREE.Vector3(0, 0.74, 0);
+// dichter bij het vuur: de opening vult bijna de helft van het beeld
+const CAM = new THREE.Vector3(0, 0.76, 2.3);
+const LOOK = ZOOM > 1 ? new THREE.Vector3(0, 0.42, -0.15) : new THREE.Vector3(0, 0.58, -0.1);
 const camPos = CAM.clone();
 
 const NOISE = noiseTexture();
@@ -55,11 +59,26 @@ scene.add(fireSpot, fireSpot.target);
 const fill = new THREE.PointLight(0xff8a40, 0, 0, 2); fill.position.set(0, 1.0, 0.8); scene.add(fill);
 const flashL = new THREE.PointLight(0xffc080, 0, 0, 2); flashL.position.set(0, 0.5, 0.1); scene.add(flashL);
 
-const room = buildRoom(scene);
-const candleL = new THREE.PointLight(0xffb060, 0.05, 0, 2); candleL.position.set(-0.84, 1.82, 0.05); scene.add(candleL);
+let room = null;   // wordt gebouwd zodra de foto-texturen geladen zijn
+setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
+
+// omgevingslicht voor reflecties: een donkere kamer met een gloeiende vuurhaard ervoor
+function buildEnvironment() {
+  const pm = new THREE.PMREMGenerator(renderer);
+  const env = new THREE.Scene();
+  env.add(new THREE.Mesh(new THREE.BoxGeometry(8, 4, 8), new THREE.MeshBasicMaterial({ color: 0x140d08, side: THREE.BackSide })));
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 1.9, 0.45), side: THREE.DoubleSide }));
+  glow.position.set(0, -0.3, -1.4); env.add(glow);
+  const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.4, 0.15), side: THREE.DoubleSide }));
+  glow2.position.set(0, -1.6, 0); glow2.rotation.x = -Math.PI / 2; env.add(glow2);
+  scene.environment = pm.fromScene(env, 0.04).texture;
+  scene.environmentIntensity = 0.35;
+  pm.dispose();
+}
 
 function applyTier() {
   const t = TIERS[tierName];
+  post.u.uFxaa.value = t.fxaa ? 1 : 0;
   renderer.toneMapping = t.post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
   fxShared.gain.value = t.post ? 0.7 : 0.5;
@@ -98,7 +117,6 @@ const sparks = new Sparks(scene, 1500);
 sparks.uniforms.uScale = sparksScale;
 const debris = new Debris(scene, 160);
 
-initItemTextures();
 const audio = createAudio();
 
 // ---------------------------------------------------------------- toestand
@@ -157,6 +175,7 @@ function syncObj(it) { it.obj.position.set(it.x, it.y + (it.oy || 0), it.z); }
 
 // ---------------------------------------------------------------- gooien en landen
 function throwItem(kind, aim, power, spin, name) {
+  if (!room) return;   // nog aan het laden
   if (!DEFS[kind]) kind = 'log';
   aim = clamp(+aim || 0, -1, 1); power = clamp(+power || 0.5, 0, 1); spin = clamp(+spin || 0, -1, 1);
   if (flying.length > 6) return;
@@ -330,7 +349,7 @@ function launchRocket(it) {
   if (i >= 0) items.splice(i, 1);
   it.obj.rotation.set(0, 0, 0.95);
   rockets.push({ obj: it.obj, x: it.x, y: it.y, z: it.z, vx: rand(-0.25, 0.25), vy: 1.4, t: 0, color: ROCKET_COLORS[Math.floor(Math.random() * ROCKET_COLORS.length)] });
-  audio.whistle();
+  audio.rocket();
 }
 function updateRockets(dt) {
   for (let i = rockets.length - 1; i >= 0; i--) {
@@ -472,14 +491,26 @@ function update(dt) {
     power += it.flame * def.power * (outside ? 0.4 : 1);
 
     // verbrokkelen: een half opgebrand blok breekt en laat gloeiende kooltjes vallen
-    if (!it.cracked && it.fuel < 0.4 && (it.kind === 'log' || it.kind === 'bat')) {
+    // europallet: planken vallen er één voor één af
+    if (it.pallet) {
+      const drop = [0.82, 0.66, 0.5, 0.36, 0.22];
+      it.dropped = it.dropped || 0;
+      while (it.dropped < 5 && it.fuel < drop[it.dropped]) {
+        const b = it.boards[it.dropped++];
+        b.visible = false;
+        burst(it.x + rand(-0.3, 0.3), it.y, it.z, 30, 0.9); audio.crackle(0.8); audio.pop();
+        debris.spawn({ x: it.x + rand(-0.2, 0.2), y: it.y + 0.15, z: it.z + 0.05, vx: rand(-0.4, 0.4), vy: rand(0.3, 1.2), vz: rand(0.1, 0.5),
+          size: [0.22, 0.008, 0.04], color: 0x241a12, glow: 3, cool: 8, life: rand(20, 30) });
+      }
+    }
+    if (!it.cracked && it.fuel < 0.4 && (it.species || it.kind === 'bat')) {
       it.cracked = true;
       burst(it.x, it.y, it.z, 25, 0.8); audio.pop();
       for (let k = 0; k < 6; k++) debris.spawn({ x: it.x + rand(-it.rx, it.rx) * 0.6, y: it.y, z: it.z + rand(-0.03, 0.03), vx: rand(-0.3, 0.3), vy: rand(0.1, 0.6), vz: rand(-0.1, 0.25),
         size: [rand(0.012, 0.025), rand(0.01, 0.02), rand(0.012, 0.025)], color: 0x15100c, glow: rand(2, 4), cool: rand(6, 14), life: rand(15, 30) });
     }
     // vorm volgt het opbranden
-    if (it.kind === 'log' || it.kind === 'sticks' || it.kind === 'bat') {
+    if (it.species || it.kind === 'sticks' || it.kind === 'bat') {
       it.sy = 0.6 + 0.4 * it.fuel;
       it.obj.scale.set(0.85 + 0.15 * it.fuel, it.sy, it.sy);
     } else if (it.melt) {
@@ -615,7 +646,7 @@ function drawFlames() {
       const flick = 0.88 + 0.12 * Math.sin(time * 7 + it.seeds[k] * 3);
       // de grote vlammen staan achter/in het hout, zodat de blokken als donkere vormen zichtbaar blijven
       const x = it.x + slot.dx * c, z = it.z - slot.dx * s - 0.015 - (k % 2) * 0.03;
-      flames.add(x, it.y + halfH(it) * 0.1, z, slot.w * (0.85 + 0.3 * f), slot.h * (0.4 + 0.75 * f) * big * boost * flick, 0.65 + 0.5 * f, it.seeds[k], time, opts(tint, ceil));
+      flames.add(x, it.y + halfH(it) * 0.1, z, slot.w * (0.85 + 0.3 * f), slot.h * (it.def.flameH || 1) * (0.4 + 0.75 * f) * big * boost * flick, 0.65 + 0.5 * f, it.seeds[k], time, opts(tint, ceil));
     });
     // kleine vlammetjes die vooraan over het hout likken
     for (const [u, sd] of it.lickSeeds) {
@@ -795,20 +826,36 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // ---------------------------------------------------------------- start
 let resizeTimer = 0;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 150); });
-applyTier();
 
-for (const [x, z, fuel] of [[-0.13, -0.2, 0.8], [0.14, -0.17, 0.7], [0.0, -0.12, 0.9]]) {
-  const it = newItem('log');
-  it.x = x; it.z = z; it.fuel = fuel; it.heat = 1; it.y = 0;
-  it.obj.rotation.y = rand(-0.15, 0.15);
-  scene.add(it.obj); items.push(it);
-}
-for (let i = 0; i < 3; i++) for (const it of items) it.y = supportY(it, it.x, it.z, items.filter((o) => o.born < it.born));
-for (const it of items) syncObj(it);
-
-if (params.get('throw')) setTimeout(() => throwItem(params.get('throw'), 0, 0.7, 0.3, 'Test'), 800);
+// eerst de foto-texturen laden (met een melding), dan pas de kamer en het hout bouwen
+const loadingEl = Object.assign(document.createElement('div'), {
+  textContent: 'De haard wordt aangestoken…',
+  style: 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#e8c9a0;font:2.4vh -apple-system,system-ui,sans-serif;letter-spacing:.04em;transition:opacity .8s',
+});
+document.body.appendChild(loadingEl);
 connect();
 keepAwake();
+const photosDone = loadPhotos('/tex/', (p) => { loadingEl.textContent = 'De haard wordt aangestoken… ' + Math.round(p * 100) + '%'; });
+Promise.race([photosDone, new Promise((r) => setTimeout(r, 20000))]).then(start);
+
+function start() {
+  room = buildRoom(scene);
+  const candleL = new THREE.PointLight(0xffb060, 0.05, 0, 2); candleL.position.set(-0.84, 1.82, 0.05); scene.add(candleL);
+  initItemTextures();
+  buildEnvironment();
+  applyTier();
+  for (const [kind, x, z, fuel] of [['oak', -0.13, -0.2, 0.8], ['beech', 0.14, -0.17, 0.7], ['birch', 0.0, -0.12, 0.9]]) {
+    const it = newItem(kind);
+    it.x = x; it.z = z; it.fuel = fuel; it.heat = 1; it.y = 0;
+    it.obj.rotation.y = rand(-0.15, 0.15);
+    scene.add(it.obj); items.push(it);
+  }
+  for (let i = 0; i < 3; i++) for (const it of items) it.y = supportY(it, it.x, it.z, items.filter((o) => o.born < it.born));
+  for (const it of items) syncObj(it);
+  loadingEl.style.opacity = '0'; setTimeout(() => loadingEl.remove(), 900);
+  if (params.get('throw')) setTimeout(() => throwItem(params.get('throw'), 0, 0.7, 0.3, 'Test'), 800);
+  requestAnimationFrame((t) => { last = t; frame(t); });
+}
 
 // meten: hoe lang duurt een beeldje? Te traag → lagere kwaliteit
 const dbg = params.has('debug') ? Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;bottom:8px;font:12px monospace;color:#9f9;background:rgba(0,0,0,.6);padding:4px 6px;z-index:99' }) : null;
@@ -834,7 +881,6 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-requestAnimationFrame((t) => { last = t; window.__haard3dReady = true; frame(t); });
 
 window.haardvuur = {
   throwItem, blow,

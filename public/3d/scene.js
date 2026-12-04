@@ -2,6 +2,7 @@
 import * as THREE from '../lib/three/three.module.js';
 import * as TX from './textures.js';
 import { sootify, ashBedMaterial } from './materials.js';
+import { photo } from './photo.js';
 
 export const LAYOUT = {
   openW: 0.56,        // halve breedte van de opening
@@ -30,17 +31,21 @@ export function buildRoom(scene) {
   const L = LAYOUT;
   const tex = (canvas, repeat, srgb = true) => TX.toTexture(canvas, { repeat, srgb });
 
-  // muur en vloer
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), std({ map: TX.plaster(), roughness: 0.95 }));
+  // muur en vloer (gefotografeerde texturen, met de zelfgemaakte als reserve)
+  const wallMap = photo('plastered_wall_02', 'diff', [6, 2]);
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 4), std(wallMap ? { map: wallMap, color: 0x8a6a58, roughness: 0.95 } : { map: TX.plaster(), roughness: 0.95 }));
   wall.position.set(0, 2, -0.40); scene.add(wall);
 
   const pl = TX.planks();
-  const floorMat = std({ map: tex(pl.map, [3, 3]), normalMap: tex(pl.normal, [3, 3], false), roughness: 0.5, normalScale: new THREE.Vector2(0.6, 0.6) });
+  const floorPhoto = photo('wood_floor_worn', 'diff', [6, 3]);
+  const floorMat = floorPhoto
+    ? std({ map: floorPhoto, normalMap: photo('wood_floor_worn', 'nor', [6, 3]), color: 0xa08070, roughness: 0.45 })
+    : std({ map: tex(pl.map, [3, 3]), normalMap: tex(pl.normal, [3, 3], false), roughness: 0.5, normalScale: new THREE.Vector2(0.6, 0.6) });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), floorMat);
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2.6); floor.receiveShadow = true; scene.add(floor);
 
   // lambrisering naast de schouw
-  const panelMat = std({ map: TX.woodBeam(1024, 128, [22, 38, 16]), roughness: 0.55 });
+  const panelMat = std({ map: photo('dark_wood', 'diff', [4, 1]) || TX.woodBeam(1024, 128, [22, 38, 16]), color: 0x8a6a50, roughness: 0.5 });
   for (const s of [-1, 1]) {
     const panel = new THREE.Mesh(new THREE.BoxGeometry(5, 0.9, 0.03), panelMat);
     panel.position.set(s * 3.5, 0.45, -0.385); panel.receiveShadow = true; scene.add(panel);
@@ -59,8 +64,14 @@ export function buildRoom(scene) {
   rugM.rotation.x = -Math.PI / 2; rugM.scale.set(1.25, 0.62, 1); rugM.position.set(0, 0.004, 1.15); rugM.receiveShadow = true; scene.add(rugM);
 
   // voorkant van de schoorsteen: bakstenen met een boogopening (en roet dat zich opstapelt)
-  const br = TX.bricks();
-  const brickMat = sootify(std({ map: tex(br.map, [1 / 1.6, 1 / 0.9]), normalMap: tex(br.normal, [1 / 1.6, 1 / 0.9], false), roughness: 0.92 }));
+  const brickPhoto = photo('red_brick', 'diff', [1 / 1.1, 1 / 1.1]);
+  let brickMat;
+  if (brickPhoto) {
+    brickMat = sootify(std({ map: brickPhoto, normalMap: photo('red_brick', 'nor', [1 / 1.1, 1 / 1.1]), normalScale: new THREE.Vector2(1.4, 1.4), color: 0xb08878, roughness: 0.9 }));
+  } else {
+    const br = TX.bricks();
+    brickMat = sootify(std({ map: tex(br.map, [1 / 1.6, 1 / 0.9]), normalMap: tex(br.normal, [1 / 1.6, 1 / 0.9], false), roughness: 0.92 }));
+  }
   const shape = new THREE.Shape();
   shape.moveTo(-1.0, 0); shape.lineTo(1.0, 0); shape.lineTo(1.0, 1.36); shape.lineTo(-1.0, 1.36); shape.closePath();
   const hole = new THREE.Path();
@@ -78,12 +89,25 @@ export function buildRoom(scene) {
   }
 
   // binnenkant: achterwand, zijwanden, vloer, plafond (met roet)
-  const fb = TX.bricks({ w: 512, h: 512, cols: 5, rows: 13, l0: 12, l1: 22, soot: true, mortar: '#1a120e' });
-  const innerMat = std({ map: tex(fb.map), normalMap: tex(fb.normal, null, false), roughness: 1 });
+  const innerPhoto = photo('dark_brick_wall', 'diff');
+  let innerMat;
+  if (innerPhoto) {
+    innerMat = std({ map: innerPhoto, normalMap: photo('dark_brick_wall', 'nor'), normalScale: new THREE.Vector2(1.3, 1.3), color: 0x9a7c6c, roughness: 1, vertexColors: true });
+  } else {
+    const fb = TX.bricks({ w: 512, h: 512, cols: 5, rows: 13, l0: 12, l1: 22, soot: true, mortar: '#1a120e' });
+    innerMat = std({ map: tex(fb.map), normalMap: tex(fb.normal, null, false), roughness: 1, vertexColors: true });
+  }
+  // roet: onderaan lichter, bovenaan bijna zwart (via vertexkleuren)
+  const sooty = (g) => {
+    const p = g.attributes.position, c = [];
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); const v = y > 0.6 ? 0.1 : 0.5; c.push(v, v * 0.93, v * 0.88); }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    return g;
+  };
   const B = L.openBottom, T = 1.25, fz = -0.02;
-  scene.add(new THREE.Mesh(quad([-L.backW, B, L.backZ], [L.backW, B, L.backZ], [L.backW, T, L.backZ], [-L.backW, T, L.backZ]), innerMat));
-  scene.add(new THREE.Mesh(quad([-L.openW, B, fz], [-L.backW, B, L.backZ], [-L.backW, T, L.backZ], [-L.openW, T, fz], [0.5, 1]), innerMat));
-  scene.add(new THREE.Mesh(quad([L.backW, B, L.backZ], [L.openW, B, fz], [L.openW, T, fz], [L.backW, T, L.backZ], [0.5, 1]), innerMat));
+  scene.add(new THREE.Mesh(sooty(quad([-L.backW, B, L.backZ], [L.backW, B, L.backZ], [L.backW, T, L.backZ], [-L.backW, T, L.backZ], [0.85, 1.1])), innerMat));
+  scene.add(new THREE.Mesh(sooty(quad([-L.openW, B, fz], [-L.backW, B, L.backZ], [-L.backW, T, L.backZ], [-L.openW, T, fz], [0.35, 1.1])), innerMat));
+  scene.add(new THREE.Mesh(sooty(quad([L.backW, B, L.backZ], [L.openW, B, fz], [L.openW, T, fz], [L.backW, T, L.backZ], [0.35, 1.1])), innerMat));
   const floorIn = new THREE.Mesh(quad([-L.openW, B + 0.001, fz], [L.openW, B + 0.001, fz], [L.backW, B + 0.001, L.backZ], [-L.backW, B + 0.001, L.backZ]),
     std({ color: 0x2a221e, map: TX.stone(512, 256), roughness: 1 }));
   floorIn.receiveShadow = true; scene.add(floorIn);
@@ -105,11 +129,13 @@ export function buildRoom(scene) {
   scene.add(ashBed);
 
   // haardplaat
-  const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.10, 0.52), std({ map: TX.stone(), roughness: 0.45 }));
+  const granite = photo('granite_tile', 'diff', [2.2, 0.55]);
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.10, 0.52),
+    std(granite ? { map: granite, normalMap: photo('granite_tile', 'nor', [2.2, 0.55]), color: 0x8c8580, roughness: 0.4 } : { map: TX.stone(), roughness: 0.45 }));
   hearth.position.set(0, 0.05, 0.25); hearth.receiveShadow = true; scene.add(hearth);
 
   // schouw: balk + plank
-  const beamMat = std({ map: TX.woodBeam(), roughness: 0.7 });
+  const beamMat = std({ map: photo('dark_wood', 'diff', [2, 0.25]) || TX.woodBeam(), color: 0x9a7a60, roughness: 0.6 });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.11, 0.44), beamMat);
   beam.position.set(0, 1.415, -0.18); scene.add(beam);
   const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.06, 0.5), std({ map: TX.woodBeam(1024, 128, [24, 40, 26]), roughness: 0.6 }));

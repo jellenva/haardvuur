@@ -53,7 +53,7 @@
     opacity: .5; transition: opacity 1.2s ease; }
   .glow.flash { animation: flash .9s ease-out; }
   @keyframes flash { 0% { filter: brightness(1.9); } 100% { filter: brightness(1); } }
-  #hint { position: absolute; top: 24%; left: 0; right: 0; text-align: center; color: #e8cfb2; font-size: 16px; font-weight: 600;
+  #hint { position: absolute; top: 44%; left: 0; right: 0; text-align: center; color: #e8cfb2; font-size: 16px; font-weight: 600;
     transition: opacity .6s; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
   #hint svg { display: block; margin: 0 auto 8px; width: 28px; height: 28px; animation: bob 1.5s ease-in-out infinite; }
   @keyframes bob { 0%, 100% { transform: translateY(6px); opacity: .5; } 50% { transform: translateY(-6px); opacity: 1; } }
@@ -75,9 +75,18 @@
   #wood.k-paint { width: min(42vw, 190px); margin-left: calc(min(42vw, 190px) / -2); }
   #wood.k-gas { width: min(34vw, 150px); margin-left: calc(min(34vw, 150px) / -2); bottom: 12%; }
 
-  .cats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 0 8px; }
-  .cats button { padding: 7px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: transparent; color: var(--muted);
-    font: inherit; font-size: 13px; font-weight: 600; }
+  #wood.photo { width: min(86vw, 400px); margin-left: calc(min(86vw, 400px) / -2); bottom: 8%; }
+  #wood img { display: block; width: 100%; height: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,.55)); }
+  nav button .ico img { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+  #props { position: absolute; left: 14px; right: 14px; top: 58px; text-align: center; pointer-events: none; color: #f0dcc0; }
+  #props b { display: block; font-size: 20px; margin-bottom: 2px; }
+  .pinfo { display: block; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+  .prow { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #d8c0a4; }
+  .dots { color: #ff9a3c; letter-spacing: 1px; margin-left: 3px; }
+  .dots i { color: #4a2c18; font-style: normal; }
+  .cats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 0 0 8px; }
+  .cats button { padding: 7px 2px; border-radius: 12px; border: 1.5px solid var(--line); background: transparent; color: var(--muted);
+    font: inherit; font-size: 12px; font-weight: 600; }
   .cats button.on { background: var(--accent); border-color: var(--accent); color: #2a1305; }
   .blow { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 8px 12px;
     border-radius: 20px; border: 1.5px solid rgba(255,190,120,.5); background: rgba(30,14,6,.75); color: #ffd9a8; font: inherit; font-size: 14px; font-weight: 600; }
@@ -168,6 +177,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="#ffb46a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V5M5 11l7-7 7 7"/></svg>
       Swipe omhoog om het op het vuur te gooien
     </div>
+    <div id="props" hidden></div>
     <div id="wood"></div>
     <div class="toast" id="toast"></div>
     <div id="counter"></div>

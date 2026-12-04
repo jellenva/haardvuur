@@ -8,9 +8,10 @@ oplaaiend vuur en knetterend geluid.
 - **Telefoon**: scan de QR-code op de tv of surf naar de site en typ de code van 4 letters.
 - Je hoeft niets te installeren. Meerdere telefoons kunnen tegelijk meedoen.
 
-Op de telefoon kies je in vier tabbladen:
+Op de telefoon kies je in vijf tabbladen:
 
-- **Hout**: blok hout (rond of gekloofd), takken, dennenappel, baseballbat
+- **Hout**: eik, beuk, berk, den, es en kers, elk met een eigen brandduur, hitte en vonken
+- **Aanmaak**: takken, dennenappel, europallet (planken vallen eraf), baseballbat
 - **Afval**: autoband (dikke zwarte rook), vuilzak, plastiek (blauwe vlammen), verfkan (deksel knalt eraf, gekleurd vuur), asbestplaat (knalt en barst), kerstboom
 - **Boem!**: benzinekan, gasbus (steekvlam, dan ontploffing), dynamiet (blaast alles de kamer in), vuurpijl
 - **Blussen**: zak meel, emmer water (stoom, het vuur gaat bijna uit)
@@ -76,3 +77,9 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 - `?debug` toont kwaliteit en beelden per seconde
 - `?r=2d` de getekende versie forceren
 - `?throw=dynamite` gooit bij het laden meteen iets op het vuur
+
+## Texturen en afbeeldingen
+
+- `public/tex/`: gefotografeerde texturen van [Poly Haven](https://polyhaven.com) (CC0, publiek domein), verkleind voor de tv.
+- `public/img/items/`: renders van elk object voor de telefoon. Opnieuw maken: start `npm run dev`, haal `public/.assetsignore`
+  tijdelijk weg, start `node .tools/save-server.mjs` en open `http://127.0.0.1:8787/dev/studio.html`.

@@ -2,9 +2,21 @@
 import * as THREE from '../lib/three/three.module.js';
 import * as TX from './textures.js';
 import { burnMaterial } from './materials.js';
+import { photo } from './photo.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+// Houtsoorten: schors (foto), kloofvlak (foto), kleuren van de kopse kant en hoe het hout gekloofd is.
+export const SPECIES = {
+  oak:    { bark: 'bark_willow', barkTint: 0xa89888, split: 'oak_veneer_01', splitTint: 0xffffff, end: ['#dcb47c', '#a2743e', '#3a2a1c'], types: ['half', 'quarter', 'quarter', 'round'] },
+  beech:  { bark: 'japanese_zelkova_bark', barkTint: 0xb0aca4, split: 'oak_veneer_01', splitTint: 0xf8d4bc, end: ['#ecc8a6', '#c49272', '#6a625a'], types: ['half', 'quarter', 'round'] },
+  birch:  { bark: null, split: 'oak_veneer_01', splitTint: 0xfff8ea, end: ['#f4e4c2', '#d8bc8c', '#e8e2d6'], types: ['round', 'round', 'half'] },
+  pine:   { bark: 'pine_bark', barkTint: 0xc0a090, split: 'oak_veneer_01', splitTint: 0xfff0c8, end: ['#f0d498', '#c89c58', '#5a3420'], types: ['half', 'quarter', 'round'] },
+  ash:    { bark: 'japanese_hackberry_bark', barkTint: 0xb8b0a6, split: 'oak_veneer_01', splitTint: 0xfff6e4, end: ['#f0dcb6', '#caa676', '#5a5248'], types: ['half', 'quarter', 'round'] },
+  cherry: { bark: 'sakura_bark', barkTint: 0xb89080, split: 'oak_veneer_01', splitTint: 0xe8a888, end: ['#dc9c72', '#a86a40', '#4a2a22'], types: ['half', 'quarter', 'round'] },
+};
+const SPECIES_IDS = Object.keys(SPECIES);
 
 let T = null;
 export function initItemTextures() {
@@ -17,6 +29,16 @@ export function initItemTextures() {
     tnt: TX.label('#b3161a', '#f4e6c8', 'TNT', 'DYNAMIET'),
     gas: TX.label('#1f4fa8', '#ffffff', 'GAS', 'BUTAAN 190 g'),
   };
+  T.endBy = {};
+  for (const id of SPECIES_IDS) { const e = SPECIES[id].end; T.endBy[id] = TX.endGrain(id === 'birch', e[0], e[1], e[2]); }
+  // EPAL-stempel op de blokjes van de pallet
+  const pc = TX.makeCanvas(256, 256), pg = pc.getContext('2d');
+  const planksImg = photo('weathered_planks', 'diff');
+  if (planksImg && planksImg.image) pg.drawImage(planksImg.image, 0, 0, 256, 256); else { pg.fillStyle = '#b89a70'; pg.fillRect(0, 0, 256, 256); }
+  pg.fillStyle = 'rgba(30,25,20,0.85)'; pg.font = 'bold 64px Arial, sans-serif'; pg.textAlign = 'center';
+  pg.fillText('EPAL', 128, 150); pg.lineWidth = 6; pg.strokeStyle = 'rgba(30,25,20,0.8)';
+  pg.beginPath(); pg.ellipse(128, 128, 104, 56, 0, 0, Math.PI * 2); pg.stroke();
+  T.epal = TX.toTexture(pc);
   T.paint.map.repeat.set(1 / 0.24, 1 / 0.32); T.paint.map.offset.set(0.5, 0.5);
   T.paint.normal.repeat.copy(T.paint.map.repeat); T.paint.normal.offset.copy(T.paint.map.offset);
   for (const t of [T.paint.map, T.paint.normal]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -108,32 +130,69 @@ function firewood(len, r, type) {
   return g;
 }
 
-function woodMats(birch) {
-  const bt = birch ? T.birch : pick(T.bark);
-  return [
-    burnMaterial({ map: bt.map, normalMap: bt.normal, emissiveMap: T.cracks }),
-    burnMaterial({ map: T.split.map, normalMap: T.split.normal, emissiveMap: T.cracksFine, roughness: 0.85 }),
-    burnMaterial({ map: birch ? T.endBirch : T.end, emissiveMap: T.cracksFine, roughness: 0.85 }),
-  ];
+// materialen voor één stuk hout van een bepaalde soort (schors, kloofvlak, kopse kant)
+function woodMats(species, scale = 1) {
+  const sp = SPECIES[species] || SPECIES.oak;
+  const off = [Math.random(), Math.random()];
+  const barkMap = sp.bark && photo(sp.bark, 'diff', [0.55 * scale, 0.45 * scale], off);
+  const bark = barkMap
+    ? burnMaterial({ map: barkMap, normalMap: photo(sp.bark, 'nor', [0.55 * scale, 0.45 * scale], off), normalScale: new THREE.Vector2(1.6, 1.6), color: sp.barkTint, emissiveMap: T.cracks })
+    : burnMaterial({ map: species === 'birch' ? T.birch.map : T.bark[0].map, normalMap: species === 'birch' ? T.birch.normal : T.bark[0].normal, emissiveMap: T.cracks });
+  const splitMap = photo(sp.split, 'diff', [0.3, 0.45], off);
+  const split = splitMap
+    ? burnMaterial({ map: splitMap, color: sp.splitTint, normalMap: T.split.normal, emissiveMap: T.cracksFine, roughness: 0.85 })
+    : burnMaterial({ map: T.split.map, normalMap: T.split.normal, emissiveMap: T.cracksFine, roughness: 0.85 });
+  const end = burnMaterial({ map: T.endBy[species] || T.end, emissiveMap: T.cracksFine, roughness: 0.85 });
+  return [bark, split, end];
+}
+
+function logOf(species) {
+  const sp = SPECIES[species];
+  const len = rand(0.36, 0.46), r = rand(0.05, 0.075);
+  const type = pick(sp.types);
+  const mats = woodMats(species);
+  const mesh = new THREE.Mesh(firewood(len, r, type), mats);
+  const h = type === 'round' ? r * 2 : r * 1.4;
+  return { obj: mesh, rx: len / 2, rz: r, h, mats, species,
+    flames: [{ dx: -len * 0.2, w: len * 0.62, h: 0.42 }, { dx: len * 0.22, w: len * 0.52, h: 0.36 }, { dx: 0, w: len * 0.4, h: 0.3 }],
+    licks: 3, orient: (o) => o.rotation.set(rand(0, 6.28), rand(-0.25, 0.25), rand(-0.04, 0.04), 'YXZ') };
 }
 
 function shadowy(obj) { obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); return obj; }
 
 // Elke bouwer geeft: obj, rx/rz (halve afmetingen op de grond), h (hoogte), mats, flames, orient()
 const BUILDERS = {
-  log() {
-    const birch = Math.random() < 0.2, len = rand(0.36, 0.46), r = rand(0.05, 0.075);
-    const type = birch ? 'round' : pick(['round', 'half', 'half', 'quarter', 'quarter']);
-    const mats = woodMats(birch);
-    const mesh = new THREE.Mesh(firewood(len, r, type), mats);
-    const h = type === 'round' ? r * 2 : r * 1.4;
-    return { obj: mesh, rx: len / 2, rz: r, h, mats,
-      flames: [{ dx: -len * 0.2, w: len * 0.62, h: 0.42 }, { dx: len * 0.22, w: len * 0.52, h: 0.36 }, { dx: 0, w: len * 0.4, h: 0.3 }],
-      licks: 3, orient: (o) => o.rotation.set(rand(0, 6.28), rand(-0.25, 0.25), rand(-0.04, 0.04), 'YXZ') };
+  log() { const b = logOf(pick(SPECIES_IDS)); b.speciesKind = b.species; return b; },
+  oak() { return logOf('oak'); },
+  beech() { return logOf('beech'); },
+  birch() { return logOf('birch'); },
+  pine() { return logOf('pine'); },
+  ash() { return logOf('ash'); },
+  cherry() { return logOf('cherry'); },
+  pallet() {
+    const S = 0.6, g = new THREE.Group();
+    const pm = photo('weathered_planks', 'diff', [0.6, 0.15]);
+    const plank = burnMaterial(pm
+      ? { map: pm, normalMap: photo('weathered_planks', 'nor', [0.6, 0.15]), color: 0xe0d0b8, emissiveMap: T.cracksFine, roughness: 0.95 }
+      : { map: T.split.map, color: 0xd8c0a0, emissiveMap: T.cracksFine, roughness: 0.95 });
+    const stamp = burnMaterial({ map: T.epal, emissiveMap: T.cracksFine, roughness: 0.95 });
+    const box = (w, h, d, x, y, z, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m; };
+    const Lp = 1.2 * S, Wp = 0.8 * S, tb = 0.022 * S, bl = 0.078 * S, bot = 0.022 * S;
+    for (const z of [-Wp / 2 + 0.05 * S, 0, Wp / 2 - 0.05 * S]) box(Lp, bot, 0.1 * S, 0, bot / 2, z, plank);
+    for (const x of [-Lp / 2 + 0.0725 * S, 0, Lp / 2 - 0.0725 * S]) for (const z of [-Wp / 2 + 0.05 * S, 0, Wp / 2 - 0.05 * S]) box(0.145 * S, bl, 0.1 * S, x, bot + bl / 2, z, stamp);
+    for (const x of [-Lp / 2 + 0.05 * S, 0, Lp / 2 - 0.05 * S]) box(0.1 * S, tb, Wp, x, bot + bl + tb / 2, 0, plank);
+    const boards = [];
+    for (let i = 0; i < 5; i++) boards.push(box(Lp, tb, Wp / 5 - 0.022 * S, 0, bot + bl + tb * 1.5, -Wp / 2 + (i + 0.5) * Wp / 5, plank));
+    g.position.y = -(bot + bl + 2 * tb) / 2;
+    const wrap = new THREE.Group(); const inner = new THREE.Group(); inner.add(g); wrap.add(inner);
+    inner.rotation.x = 0.85;   // schuin op het vuur, leunend tegen de achterwand
+    return { obj: wrap, rx: 0.36, rz: 0.16, h: 0.4, mats: [plank, stamp], boards, pallet: true,
+      flames: [{ dx: -0.27, w: 0.26, h: 0.8 }, { dx: -0.09, w: 0.26, h: 0.9 }, { dx: 0.09, w: 0.26, h: 0.9 }, { dx: 0.27, w: 0.26, h: 0.8 }],
+      licks: 4, orient: (o) => o.rotation.set(0, rand(-0.12, 0.12), 0) };
   },
   sticks() {
     const g = new THREE.Group();
-    const mats = woodMats(false);
+    const mats = woodMats(pick(['birch', 'pine', 'ash']), 0.4);
     for (let i = 0; i < 7; i++) {
       const len = rand(0.26, 0.36), r = rand(0.012, 0.022);
       const s = new THREE.Mesh(firewood(len, r, i % 2 ? 'quarter' : 'round'), mats);
@@ -324,7 +383,10 @@ const BUILDERS = {
   water() {
     const g = new THREE.Group();
     const prof = [[0, 0], [0.09, 0], [0.09, 0.005], [0.115, 0.2], [0.12, 0.205], [0.118, 0.21]].map(([x, y]) => new THREE.Vector2(x, y));
-    const m = burnMaterial({ map: T.zinc, roughness: 0.35, metalness: 0.8, side: THREE.DoubleSide });
+    const zm = photo('metal_plate_02', 'diff', [2, 1]);
+    const m = burnMaterial(zm
+      ? { map: zm, normalMap: photo('metal_plate_02', 'nor', [2, 1]), color: 0xc8ccd0, roughness: 0.35, metalness: 0.85, side: THREE.DoubleSide }
+      : { map: T.zinc, roughness: 0.35, metalness: 0.8, side: THREE.DoubleSide });
     const geo = new THREE.LatheGeometry(prof, 28); geo.translate(0, -0.105, 0);
     g.add(new THREE.Mesh(geo, m));
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.004, 6, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.9, roughness: 0.4 }));
@@ -339,6 +401,14 @@ const BUILDERS = {
 // Hoe elk ding brandt. burn = brandstof per seconde, power = bijdrage aan het vuur.
 export const DEFS = {
   log:      { label: 'een blok hout', burn: 1 / 240, ignite: 4,   power: 1.0, smoke: 1.2, dark: 0.15, sparks: 1.5, pops: 0,   ember: 0.25, thud: 1.0 },
+  // houtsoorten met hun eigen karakter
+  oak:      { label: 'een blok eik',   burn: 1 / 330, ignite: 6,   power: 1.1,  smoke: 1.0, dark: 0.15, sparks: 0.8, pops: 0.05, ember: 0.35, thud: 1.1, flameH: 0.9 },
+  beech:    { label: 'een blok beuk',  burn: 1 / 290, ignite: 5,   power: 1.2,  smoke: 0.9, dark: 0.12, sparks: 0.8, pops: 0.05, ember: 0.3,  thud: 1.05, flameH: 1.0 },
+  birch:    { label: 'een blok berk',  burn: 1 / 170, ignite: 2,   power: 1.35, smoke: 1.2, dark: 0.15, sparks: 2,   pops: 0.3,  ember: 0.18, thud: 0.95, flameH: 1.25 },
+  pine:     { label: 'een blok den',   burn: 1 / 130, ignite: 1.5, power: 1.2,  smoke: 2.2, dark: 0.3,  sparks: 7,   pops: 2.5,  ember: 0.12, thud: 0.9, flameH: 1.15 },
+  ash:      { label: 'een blok es',    burn: 1 / 240, ignite: 3,   power: 1.15, smoke: 1.0, dark: 0.15, sparks: 1.5, pops: 0.2,  ember: 0.25, thud: 1.0, flameH: 1.0 },
+  cherry:   { label: 'een blok kers',  burn: 1 / 260, ignite: 3.5, power: 1.05, smoke: 1.0, dark: 0.15, sparks: 1.5, pops: 0.3,  ember: 0.25, thud: 1.0, flameH: 0.95 },
+  pallet:   { label: 'een europallet', burn: 1 / 80,  ignite: 2,   power: 2.6,  smoke: 2.5, dark: 0.25, sparks: 4,   pops: 1.0,  ember: 0.4,  thud: 1.4, flameH: 1.1 },
   sticks:   { label: 'takken',        burn: 1 / 30,  ignite: 0.8, power: 1.5, smoke: 1.5, dark: 0.1,  sparks: 4,   pops: 0.4, ember: 0.08, thud: 0.45 },
   cone:     { label: 'een dennenappel', burn: 1 / 22, ignite: 1.2, power: 0.7, smoke: 0.8, dark: 0.2, sparks: 5,   pops: 1.6, ember: 0.06, thud: 0.35 },
   bat:      { label: 'een baseballbat', burn: 1 / 160, ignite: 3,  power: 1.0, smoke: 1.6, dark: 0.35, sparks: 1.5, pops: 0.3, ember: 0.2, thud: 0.9 },
@@ -358,7 +428,7 @@ export const DEFS = {
 
 export function buildItem(kind) {
   const b = BUILDERS[kind]();
-  b.kind = kind; b.def = DEFS[kind];
+  b.kind = kind; b.def = DEFS[b.speciesKind || kind];
   b.orient(b.obj);
   shadowy(b.obj);
   return b;

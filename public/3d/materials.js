@@ -31,7 +31,9 @@ uniform sampler2D uNoise;`)
   diffuseColor.rgb *= 1.0 - 0.5 * uWet;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   float pulse = 0.35 + 1.1 * texture2D(uNoise, bUv * 1.7 + vec2(uTime * 0.035, uTime * 0.06)).g;
-  totalEmissiveRadiance *= pulse * (1.0 - 0.75 * ashMask) * (1.0 - uWet);`);
+  // niet overal even fel: sommige plekken gloeien, andere zijn dof en zwart
+  float glowPatch = smoothstep(0.32, 0.75, texture2D(uNoise, bUv * 0.8 + 0.5).b);
+  totalEmissiveRadiance *= pulse * (0.15 + 0.85 * glowPatch) * (1.0 - 0.75 * ashMask) * (1.0 - uWet);`);
   };
   m.customProgramCacheKey = () => 'burn-v1';
   return m;

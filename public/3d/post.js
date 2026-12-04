@@ -29,7 +29,8 @@ void main() {
 
 const COMPOSITE_FRAG = /* glsl */`
 uniform sampler2D tScene, tBloom1, tBloom2, tNoise;
-uniform float uBloom, uExposure, uTime, uHaze, uGrain, uAspect;
+uniform float uBloom, uExposure, uTime, uHaze, uGrain, uAspect, uFxaa;
+uniform vec2 uPx;
 uniform vec4 uHazeRect;     // x0, y0, x1, y1 in uv
 uniform vec3 uShock;        // x, y (uv), straal
 uniform float uShockAmp;
@@ -38,6 +39,22 @@ varying vec2 vUv;
 vec3 aces(vec3 x) {
   const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
   return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+// randen gladder maken (FXAA), op een tijdelijk afgevlakte helderheid zodat felle vlammen geen artefacten geven
+float lumi(vec3 c) { c = c / (1.0 + c); return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 fxaa(vec2 uv) {
+  vec3 nw = texture2D(tScene, uv + vec2(-1.0, -1.0) * uPx).rgb, ne = texture2D(tScene, uv + vec2(1.0, -1.0) * uPx).rgb;
+  vec3 sw = texture2D(tScene, uv + vec2(-1.0, 1.0) * uPx).rgb, se = texture2D(tScene, uv + vec2(1.0, 1.0) * uPx).rgb;
+  vec3 m = texture2D(tScene, uv).rgb;
+  float lNW = lumi(nw), lNE = lumi(ne), lSW = lumi(sw), lSE = lumi(se), lM = lumi(m);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * uPx;
+  vec3 a = 0.5 * (texture2D(tScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture2D(tScene, uv - dir * 0.5).rgb + texture2D(tScene, uv + dir * 0.5).rgb);
+  float lB = lumi(b);
+  return (lB < lMin || lB > lMax) ? a : b;
 }
 void main() {
   vec2 uv = vUv;
@@ -56,7 +73,7 @@ void main() {
     float ring = exp(-pow((r - uShock.z) * 18.0, 2.0));
     uv -= normalize(d + 1e-5) * ring * uShockAmp * vec2(1.0 / uAspect, 1.0);
   }
-  vec3 c = texture2D(tScene, uv).rgb;
+  vec3 c = uFxaa > 0.5 ? fxaa(uv) : texture2D(tScene, uv).rgb;
   c += (texture2D(tBloom1, uv).rgb * 0.7 + texture2D(tBloom2, uv).rgb * 0.9) * uBloom;
   c = aces(c * uExposure);
   c = pow(c, vec3(1.0 / 2.2));
@@ -86,7 +103,8 @@ export class Post {
     this.blur = mk(BLUR_FRAG, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
     this.comp = mk(COMPOSITE_FRAG, {
       tScene: { value: this.rtScene.texture }, tBloom1: { value: this.rtB.texture }, tBloom2: { value: this.rtD.texture }, tNoise: { value: noise },
-      uBloom: { value: 1.0 }, uExposure: { value: 1.0 }, uTime: { value: 0 }, uHaze: { value: 0 }, uGrain: { value: 0.025 }, uAspect: { value: 1.78 },
+      uBloom: { value: 1.0 }, uExposure: { value: 1.0 }, uTime: { value: 0 }, uHaze: { value: 0 }, uGrain: { value: 0.02 }, uAspect: { value: 1.78 },
+      uFxaa: { value: 1 }, uPx: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
       uHazeRect: { value: new THREE.Vector4(0.4, 0.3, 0.6, 0.7) }, uShock: { value: new THREE.Vector3(0.5, 0.5, 0) }, uShockAmp: { value: 0 },
     });
     this.u = this.comp.uniforms;
@@ -98,6 +116,7 @@ export class Post {
     this.rtA.setSize(w2, h2); this.rtB.setSize(w2, h2); this.rtC.setSize(w3, h3); this.rtD.setSize(w3, h3);
     this.s2 = [w2, h2]; this.s3 = [w3, h3];
     this.u.uAspect.value = w / h;
+    this.u.uPx.value.set(1 / w, 1 / h);
   }
   pass(mat, target) {
     this.quad.material = mat;

@@ -88,6 +88,22 @@ export function createAudio() {
       for (let i = 0; i < 24; i++) later(150 + Math.random() * 2200, () => crackle(0.4 + Math.random() * 0.6));
     },
     whistle() { if (running()) { tone({ dur: 0.9, gain: 0.15, f0: 900, f1: 2600, type: 'sine' }); noiseBurst({ dur: 0.9, gain: 0.2, type: 'bandpass', f0: 2000, f1: 5000, q: 2 }); } },
+    // vuurpijl die vertrekt: ontsteking, aanzwellend geraas en een fluit die omhoog gaat
+    rocket() {
+      if (!running()) return;
+      const s = ac.currentTime;
+      noiseBurst({ dur: 0.18, gain: 0.8, type: 'highpass', f0: 1200 });             // pssht
+      noiseBurst({ t: 0.05, dur: 1.4, gain: 0.55, type: 'bandpass', f0: 500, f1: 4200, q: 0.8 });   // wooosh omhoog
+      noiseBurst({ t: 0.05, dur: 1.0, gain: 0.35, f0: 900, f1: 250 });               // geraas
+      const o = ac.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(700, s + 0.1); o.frequency.exponentialRampToValueAtTime(3200, s + 1.3);
+      const lfo = ac.createOscillator(); lfo.frequency.value = 22;
+      const lg = ac.createGain(); lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(0.22, s + 0.25); g.gain.linearRampToValueAtTime(0.18, s + 1.0); g.gain.exponentialRampToValueAtTime(0.0001, s + 1.45);
+      o.connect(g); g.connect(master); o.start(s + 0.1); lfo.start(s + 0.1); o.stop(s + 1.5); lfo.stop(s + 1.5);
+      for (let i = 0; i < 16; i++) later(80 + Math.random() * 1000, () => crackle(0.25 + Math.random() * 0.3));
+    },
     bang() {
       if (!running()) return;
       tone({ dur: 0.6, gain: 0.7, f0: 120, f1: 40 });

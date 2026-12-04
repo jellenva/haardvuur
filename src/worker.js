@@ -6,7 +6,7 @@ const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
 const PHONE_PATH = new RegExp(`^/(${CODE})/?$`);
 
 const KINDS = new Set([
-  "log", "sticks", "cone", "bat", "tire", "bag", "plastic", "paint", "asbestos", "tree",
+  "log", "oak", "beech", "birch", "pine", "ash", "cherry", "pallet", "sticks", "cone", "bat", "tire", "bag", "plastic", "paint", "asbestos", "tree",
   "can", "gas", "dynamite", "rocket", "flour", "water",
 ]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));

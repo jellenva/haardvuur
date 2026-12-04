@@ -251,16 +251,38 @@ export function bark(birch = false) {
   return { map: toTexture(c), normal: toTexture(normalFromHeight(hc, birch ? 2 : 5, true), { srgb: false }) };
 }
 
-export function endGrain(birch = false) {
-  const s = 256, c = makeCanvas(s, s), g = c.getContext('2d'), m = s / 2;
-  g.fillStyle = birch ? '#5a4c40' : '#3a2414'; g.fillRect(0, 0, s, s);
-  const gr = g.createRadialGradient(m - 10, m - 10, 0, m, m, m * 0.9);
-  gr.addColorStop(0, birch ? '#f0dcb4' : '#e6c08a'); gr.addColorStop(1, birch ? '#cfaa74' : '#a8743c');
-  g.fillStyle = gr; g.beginPath(); g.arc(m, m, m * 0.88, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = 'rgba(110,70,30,0.45)';
-  for (let r = 6; r < m * 0.86; r += rand(5, 11)) { g.lineWidth = rand(0.8, 2); g.beginPath(); g.arc(m + rand(-2, 2), m + rand(-2, 2), r, 0, Math.PI * 2); g.stroke(); }
-  g.strokeStyle = 'rgba(50,28,10,0.7)'; g.lineWidth = 2;
-  for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2; g.beginPath(); g.moveTo(m, m); g.lineTo(m + Math.cos(a) * m * rand(0.4, 0.85), m + Math.sin(a) * m * rand(0.4, 0.85)); g.stroke(); }
+// kopse kant met jaarringen; kleuren per houtsoort
+export function endGrain(birch = false, inner, outer, barkCol) {
+  const s = 512, c = makeCanvas(s, s), g = c.getContext('2d'), m = s / 2;
+  inner = inner || (birch ? '#f0dcb4' : '#e6c08a'); outer = outer || (birch ? '#cfaa74' : '#a8743c');
+  g.fillStyle = barkCol || (birch ? '#5a4c40' : '#3a2414'); g.fillRect(0, 0, s, s);
+  const gr = g.createRadialGradient(m - 20, m - 20, 0, m, m, m * 0.9);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer);
+  g.fillStyle = gr; g.beginPath(); g.arc(m, m, m * 0.9, 0, Math.PI * 2); g.fill();
+  // jaarringen: onregelmatig, dichter naar buiten, met zaagsporen
+  let r = 4;
+  while (r < m * 0.88) {
+    g.strokeStyle = `rgba(90,55,25,${rand(0.2, 0.5).toFixed(2)})`; g.lineWidth = rand(0.8, 2.6);
+    g.beginPath();
+    for (let a = 0; a <= Math.PI * 2 + 0.01; a += 0.08) {
+      const rr = r * (1 + Math.sin(a * 3 + r * 0.1) * 0.025 + Math.sin(a * 7) * 0.012);
+      const x = m + Math.cos(a) * rr, y = m + Math.sin(a) * rr;
+      a === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.stroke();
+    r += rand(4, 12) * (1 - r / m * 0.5);
+  }
+  g.globalAlpha = 0.12;
+  for (let i = 0; i < 120; i++) { g.strokeStyle = Math.random() < 0.5 ? '#fff' : '#000'; g.lineWidth = rand(0.5, 2); const y = Math.random() * s; g.beginPath(); g.moveTo(0, y); g.lineTo(s, y + rand(-8, 8)); g.stroke(); }
+  g.globalAlpha = 1;
+  speckle(g, s, s, 6000, 0.12, false);
+  g.strokeStyle = 'rgba(40,22,8,0.75)'; g.lineWidth = 3;
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2; g.beginPath(); g.moveTo(m, m);
+    let x = m, y = m;
+    for (let k = 1; k <= 6; k++) { const rr = m * rand(0.4, 0.85) * k / 6; x = m + Math.cos(a + rand(-0.05, 0.05)) * rr; y = m + Math.sin(a + rand(-0.05, 0.05)) * rr; g.lineTo(x, y); }
+    g.stroke();
+  }
   return toTexture(c);
 }
 
