@@ -563,7 +563,8 @@
   }
 
   // De getekende versie kent de nieuwe 3D-objecten niet: dichtstbijzijnde soort gebruiken.
-  const FALLBACK = { tire: 'log', can: 'sticks', tree: 'sticks', rocket: 'cone' };
+  const FALLBACK = { tire: 'log', can: 'sticks', tree: 'sticks', rocket: 'cone', bat: 'log', bag: 'sticks', plastic: 'sticks',
+    paint: 'cone', asbestos: 'log', dynamite: 'sticks', gas: 'cone' };
   function throwWood(kind, aim, power, spin) {
     if (!DEFS[kind]) kind = FALLBACK[kind];
     if (!DEFS[kind]) return;

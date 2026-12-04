@@ -156,7 +156,116 @@
       '<path d="M57 140q-4 12 3 22" stroke="#555" stroke-width="2" fill="none"/></svg>';
   }
 
-  const SVGS = { log: logSVG, sticks: sticksSVG, cone: coneSVG, tire: tireSVG, can: canSVG, tree: treeSVG, rocket: rocketSVG };
+  const svg = (vb, inner) => '<svg viewBox="' + vb + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' + inner + '</svg>';
+  const lin = (id, stops, x2 = 0, y2 = 1) => '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + x2 + '" y2="' + y2 + '">' +
+    stops.map(([o, c]) => '<stop offset="' + o + '" stop-color="' + c + '"/>').join('') + '</linearGradient>';
+
+  function batSVG() {
+    const u = 'b' + uid++;
+    let tape = '';
+    for (let x = 30; x < 92; x += 7) tape += '<path d="M' + x + ' 35l5 10" stroke="#333" stroke-width="2"/>';
+    return svg('0 0 320 90', '<defs>' + lin(u, [[0, '#f3dcb6'], [0.45, '#d9b582'], [1, '#9c7444']]) + '</defs>' +
+      '<ellipse cx="170" cy="78" rx="140" ry="6" fill="rgba(0,0,0,.4)"/>' +
+      '<path d="M26 35L120 36C170 30 230 24 288 24Q308 24 308 40Q308 56 288 56C230 56 170 50 120 44L26 45Z" fill="url(#' + u + ')"/>' +
+      '<path d="M130 38C180 33 235 29 290 29" stroke="rgba(255,255,255,.35)" stroke-width="3" fill="none"/>' +
+      '<rect x="26" y="35" width="68" height="10" fill="#151515"/>' + tape +
+      '<ellipse cx="22" cy="40" rx="7" ry="10" fill="#c9a26e"/><ellipse cx="22" cy="40" rx="4" ry="6" fill="#a8824f"/>');
+  }
+
+  function asbestosSVG() {
+    const u = 'a' + uid++;
+    let ridges = '';
+    for (let i = 0; i < 12; i++) {
+      const x = 30 + i * 21;
+      ridges += '<path d="M' + x + ' 28L' + (x - 16) + ' 132" stroke="rgba(255,255,255,.28)" stroke-width="5"/><path d="M' + (x + 9) + ' 28L' + (x - 7) + ' 132" stroke="rgba(0,0,0,.22)" stroke-width="6"/>';
+    }
+    return svg('0 0 300 160', '<defs>' + lin(u, [[0, '#b9b7ae'], [1, '#85837b']]) + '</defs>' +
+      '<ellipse cx="150" cy="148" rx="135" ry="7" fill="rgba(0,0,0,.4)"/>' +
+      '<path d="M30 26L282 26L266 134L14 134Z" fill="url(#' + u + ')"/>' + ridges +
+      '<path d="M30 26L282 26L266 134L14 134Z" fill="none" stroke="#6e6c66" stroke-width="2"/>' +
+      '<ellipse cx="80" cy="100" rx="30" ry="12" fill="rgba(80,90,50,.25)"/>' +
+      '<path d="M210 52l22 38h-44z" fill="#f2c81c" stroke="#222" stroke-width="3"/><text x="210" y="85" font-family="Arial" font-weight="900" font-size="20" text-anchor="middle">!</text>');
+  }
+
+  function dynamiteSVG() {
+    const u = 'd' + uid++;
+    const stick = (y) => '<rect x="20" y="' + y + '" width="190" height="30" rx="8" fill="url(#' + u + ')"/>' +
+      '<rect x="20" y="' + y + '" width="12" height="30" rx="5" fill="#8a0f12"/><text x="120" y="' + (y + 21) + '" font-family="Arial" font-weight="900" font-size="16" fill="rgba(255,240,210,.85)" text-anchor="middle">TNT</text>';
+    return svg('0 0 280 150', '<defs>' + lin(u, [[0, '#e0402e'], [0.5, '#b3161a'], [1, '#6e0a0c']]) + '</defs>' +
+      '<ellipse cx="120" cy="140" rx="105" ry="6" fill="rgba(0,0,0,.4)"/>' +
+      stick(34) + stick(66) + stick(98) +
+      '<rect x="60" y="30" width="14" height="102" fill="#222"/><rect x="150" y="30" width="14" height="102" fill="#222"/>' +
+      '<path d="M210 50C230 40 236 20 252 22S262 8 268 14" stroke="#3a3226" stroke-width="3" fill="none"/>' +
+      '<path d="M268 14l4-10 2 10 10-2-8 6 8 6-10-2-2 10-4-10-10 2 8-6-8-6z" fill="#ffd34a"/><circle cx="268" cy="14" r="3" fill="#fff"/>');
+  }
+
+  function bagSVG() {
+    return svg('0 0 220 230', '<ellipse cx="110" cy="220" rx="88" ry="8" fill="rgba(0,0,0,.45)"/>' +
+      '<path d="M100 40C70 44 30 70 24 120C18 170 40 212 110 214C180 216 204 172 198 124C192 74 150 46 120 40Z" fill="#141414"/>' +
+      '<path d="M60 90C50 110 48 140 56 170" stroke="rgba(255,255,255,.18)" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+      '<path d="M140 70C165 90 176 120 172 160" stroke="rgba(255,255,255,.1)" stroke-width="5" fill="none"/>' +
+      '<path d="M80 120C100 130 130 128 150 112M70 170C100 180 140 176 168 160" stroke="rgba(0,0,0,.6)" stroke-width="3" fill="none"/>' +
+      '<path d="M96 42L84 14L108 30L112 8L120 30L140 16L124 44Z" fill="#1c1c1c"/><path d="M100 18l10 14" stroke="rgba(255,255,255,.2)" stroke-width="3"/>');
+  }
+
+  function plasticSVG() {
+    const bottle = (x, y, a, c, cap) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + a + ')">' +
+      '<path d="M-24 -70Q-26 -76 -20 -80H20Q26 -76 24 -70V40Q24 50 14 52H-14Q-24 50 -24 40Z" fill="' + c + '" fill-opacity=".7" stroke="rgba(255,255,255,.5)" stroke-width="2"/>' +
+      '<path d="M-14 -80Q-14 -96 -8 -100H8Q14 -96 14 -80Z" fill="' + c + '" fill-opacity=".7"/><rect x="-10" y="-112" width="20" height="14" rx="3" fill="' + cap + '"/>' +
+      '<path d="M-14 -60V30" stroke="rgba(255,255,255,.55)" stroke-width="5" stroke-linecap="round"/><rect x="-24" y="-30" width="48" height="26" fill="rgba(255,255,255,.55)"/></g>';
+    return svg('0 0 260 200', '<ellipse cx="130" cy="190" rx="110" ry="7" fill="rgba(0,0,0,.4)"/>' +
+      bottle(80, 126, -18, '#5aa0d8', '#d02020') + bottle(176, 130, 22, '#9fd0b0', '#2050c0') + bottle(128, 150, 84, '#d8e6f0', '#f0f0f0'));
+  }
+
+  function paintSVG() {
+    const u = 'p' + uid++;
+    const cols = ['#d02020', '#2a7ad0', '#30b040', '#e0c020', '#b030c0'];
+    const c = cols[Math.floor(Math.random() * cols.length)];
+    return svg('0 0 200 220', '<defs>' + lin(u, [[0, '#7d8286'], [0.4, '#e2e6ea'], [1, '#6a6f74']], 1, 0) + '</defs>' +
+      '<ellipse cx="100" cy="210" rx="78" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<path d="M40 62Q100 -10 160 62" stroke="#999" stroke-width="4" fill="none"/>' +
+      '<rect x="36" y="62" width="128" height="140" rx="6" fill="url(#' + u + ')"/>' +
+      '<rect x="36" y="96" width="128" height="74" fill="' + c + '"/>' +
+      '<text x="100" y="142" font-family="Arial" font-weight="900" font-size="30" fill="#fff" text-anchor="middle">VERF</text>' +
+      '<ellipse cx="100" cy="62" rx="64" ry="12" fill="#c8ccd0"/><ellipse cx="100" cy="62" rx="54" ry="8" fill="#a4a9ae"/>' +
+      '<path d="M44 64v18q0 6 5 6t5-6V64M70 64v30q0 6 5 6t5-6V64M128 64v12q0 6 5 6t5-6V64" fill="' + c + '"/>');
+  }
+
+  function gasSVG() {
+    const u = 'g' + uid++;
+    return svg('0 0 170 230', '<defs>' + lin(u, [[0, '#123a80'], [0.45, '#2f66c8'], [1, '#0e2c66']], 1, 0) + '</defs>' +
+      '<ellipse cx="85" cy="222" rx="62" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<rect x="78" y="10" width="14" height="26" rx="3" fill="#c8c8c8"/><rect x="72" y="30" width="26" height="12" rx="3" fill="#9a9a9a"/>' +
+      '<path d="M30 80Q30 40 85 40Q140 40 140 80Z" fill="#1f4fa8"/>' +
+      '<rect x="30" y="76" width="110" height="138" rx="12" fill="url(#' + u + ')"/>' +
+      '<rect x="30" y="112" width="110" height="60" fill="#f2f2f2"/>' +
+      '<text x="85" y="152" font-family="Arial" font-weight="900" font-size="30" fill="#1f4fa8" text-anchor="middle">GAS</text>' +
+      '<path d="M120 124q8 10 0 20q-8-10 0-20z" fill="#ff7a1a"/>');
+  }
+
+  function flourSVG() {
+    return svg('0 0 220 230', '<ellipse cx="110" cy="222" rx="90" ry="7" fill="rgba(0,0,0,.4)"/>' +
+      '<path d="M40 50L180 50L190 208Q110 222 30 208Z" fill="#dccca8"/>' +
+      '<path d="M40 50L180 50L174 30Q110 22 46 30Z" fill="#cbb98f"/><path d="M46 30Q110 40 174 30" stroke="#a89670" stroke-width="3" fill="none"/>' +
+      '<path d="M60 60L56 200M160 60L166 200" stroke="rgba(120,100,70,.25)" stroke-width="3"/>' +
+      '<rect x="56" y="96" width="108" height="60" fill="none" stroke="#7a2a18" stroke-width="4"/>' +
+      '<text x="110" y="138" font-family="Georgia,serif" font-weight="700" font-size="34" fill="#7a2a18" text-anchor="middle">MEEL</text>' +
+      '<path d="M110 170v28M110 178l-8-6M110 178l8-6M110 188l-8-6M110 188l8-6" stroke="#b08a3a" stroke-width="3" fill="none"/>');
+  }
+
+  function waterSVG() {
+    const u = 'w' + uid++;
+    return svg('0 0 220 230', '<defs>' + lin(u, [[0, '#6f7577'], [0.4, '#c9cfd2'], [1, '#5e6466']], 1, 0) + '</defs>' +
+      '<ellipse cx="110" cy="220" rx="78" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<path d="M30 70Q110 -20 190 70" stroke="#888" stroke-width="5" fill="none"/>' +
+      '<path d="M28 70L52 210H168L192 70Z" fill="url(#' + u + ')"/>' +
+      '<path d="M33 100H187M40 150H180" stroke="rgba(0,0,0,.18)" stroke-width="5"/>' +
+      '<ellipse cx="110" cy="70" rx="82" ry="16" fill="#9aa0a3"/><ellipse cx="110" cy="72" rx="74" ry="12" fill="#4a86b8"/>' +
+      '<path d="M70 70q20-6 40 0t40 0" stroke="rgba(255,255,255,.6)" stroke-width="3" fill="none"/>');
+  }
+
+  const SVGS = { log: logSVG, sticks: sticksSVG, cone: coneSVG, tire: tireSVG, can: canSVG, tree: treeSVG, rocket: rocketSVG,
+    bat: batSVG, asbestos: asbestosSVG, dynamite: dynamiteSVG, bag: bagSVG, plastic: plasticSVG, paint: paintSVG, gas: gasSVG, flour: flourSVG, water: waterSVG };
   const woodSVG = (k) => (SVGS[k] || logSVG)();
 
   // ---------------------------------------------------------------- opbouw
@@ -166,18 +275,29 @@
 
   // cool: wachttijd (ms) voor de zware dingen, zodat het niet één grote explosie wordt
   const KINDS = [
-    { id: 'log', label: 'Blok hout' },
-    { id: 'sticks', label: 'Takken' },
-    { id: 'cone', label: 'Dennenappel' },
-    { id: 'tire', label: 'Autoband', cool: 2500 },
-    { id: 'can', label: 'Benzinekan', cool: 4000 },
-    { id: 'tree', label: 'Kerstboom', cool: 3000 },
-    { id: 'rocket', label: 'Vuurpijl', cool: 2500 },
+    { id: 'log', label: 'Blok hout', cat: 'hout' },
+    { id: 'sticks', label: 'Takken', cat: 'hout' },
+    { id: 'cone', label: 'Dennenappel', cat: 'hout' },
+    { id: 'bat', label: 'Baseballbat', cat: 'hout' },
+    { id: 'tire', label: 'Autoband', cat: 'afval', cool: 2500 },
+    { id: 'bag', label: 'Vuilzak', cat: 'afval', cool: 1500 },
+    { id: 'plastic', label: 'Plastiek', cat: 'afval', cool: 1500 },
+    { id: 'paint', label: 'Verfkan', cat: 'afval', cool: 3000 },
+    { id: 'asbestos', label: 'Asbestplaat', cat: 'afval', cool: 3000 },
+    { id: 'tree', label: 'Kerstboom', cat: 'afval', cool: 3000 },
+    { id: 'can', label: 'Benzinekan', cat: 'boem', cool: 4000 },
+    { id: 'gas', label: 'Gasbus', cat: 'boem', cool: 5000 },
+    { id: 'dynamite', label: 'Dynamiet', cat: 'boem', cool: 8000 },
+    { id: 'rocket', label: 'Vuurpijl', cat: 'boem', cool: 2500 },
+    { id: 'flour', label: 'Zak meel', cat: 'blus', cool: 5000 },
+    { id: 'water', label: 'Emmer water', cat: 'blus', cool: 6000 },
   ];
-  const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds');
-  let kind = 'log', busy = false, count = 0, status = 'connecting';
+  const CATS = [['hout', 'Hout'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen']];
+  const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds'), cats = $('#cats');
+  let kind = 'log', cat = 'hout', busy = false, count = 0, status = 'connecting';
   const lastThrow = {};
   try { const k = localStorage.getItem('haardvuur.kind'); if (KINDS.some((x) => x.id === k)) kind = k; } catch (e) { /* geen opslag */ }
+  cat = KINDS.find((x) => x.id === kind).cat;
 
   // ---------------------------------------------------------------- naam
   let myName = '';
@@ -202,12 +322,24 @@
   showName();
   if (!myName) askName();
 
+  for (const [id, label] of CATS) {
+    const t = document.createElement('button');
+    t.type = 'button'; t.dataset.cat = id; t.textContent = label;
+    t.addEventListener('click', () => selectCat(id));
+    cats.appendChild(t);
+  }
   for (const k of KINDS) {
     const b = document.createElement('button');
-    b.type = 'button'; b.dataset.kind = k.id;
+    b.type = 'button'; b.dataset.kind = k.id; b.dataset.cat = k.cat;
     b.innerHTML = '<span class="ico">' + woodSVG(k.id) + '</span>' + k.label;
     b.addEventListener('click', () => selectKind(k.id));
     nav.appendChild(b);
+  }
+
+  function selectCat(id) {
+    cat = id;
+    for (const t of cats.children) t.classList.toggle('on', t.dataset.cat === id);
+    for (const b of nav.children) b.hidden = b.dataset.cat !== id;
   }
 
   function selectKind(id) {
@@ -216,6 +348,7 @@
     for (const b of nav.children) b.classList.toggle('on', b.dataset.kind === id);
     if (!busy) freshWood(true);
   }
+  selectCat(cat);
 
   function freshWood(animate) {
     wood.className = 'k-' + kind;
@@ -362,6 +495,60 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && (!ws || ws.readyState > 1)) { retry = 0; connect(); }
   });
+
+  // ---------------------------------------------------------------- blazen in de microfoon
+  let mic = null;
+  const blowBtn = $('#blowBtn'), blowSheet = $('#blowSheet'), blowFill = $('#blowFill');
+  async function startBlow() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      toast('Blazen werkt enkel via de beveiligde (https) link.');
+      return;
+    }
+    if (status !== 'ok') { toast('Nog niet verbonden met de haard.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AC();
+      const src = ctx.createMediaStreamSource(stream);
+      // blazen geeft vooral laag geruis: daar luisteren we naar
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+      const an = ctx.createAnalyser(); an.fftSize = 1024;
+      src.connect(lp); lp.connect(an);
+      mic = { stream, ctx, an, buf: new Float32Array(an.fftSize), base: 0, t0: performance.now(), last: 0 };
+      blowSheet.hidden = false;
+      if (navigator.vibrate) navigator.vibrate(10);
+      requestAnimationFrame(blowLoop);
+    } catch (e) {
+      toast('Geen toegang tot de microfoon. Sta het toe in je browser en probeer opnieuw.');
+    }
+  }
+  function blowLoop(now) {
+    if (!mic) return;
+    mic.an.getFloatTimeDomainData(mic.buf);
+    let sum = 0;
+    for (let i = 0; i < mic.buf.length; i++) sum += mic.buf[i] * mic.buf[i];
+    const rms = Math.sqrt(sum / mic.buf.length);
+    // de eerste halve seconde: achtergrondgeluid meten
+    if (now - mic.t0 < 500) { mic.base = Math.max(mic.base, rms); blowFill.style.width = '0%'; }
+    else {
+      const s = clamp((rms - mic.base * 1.3 - 0.01) / 0.12, 0, 1);
+      blowFill.style.width = Math.round(s * 100) + '%';
+      if (s > 0.06 && now - mic.last > 100) { mic.last = now; send({ t: 'blow', s: +s.toFixed(2) }); }
+    }
+    if (now - mic.t0 > 45000) { stopBlow(); return; }
+    requestAnimationFrame(blowLoop);
+  }
+  function stopBlow() {
+    if (!mic) return;
+    mic.stream.getTracks().forEach((t) => t.stop());
+    mic.ctx.close().catch(() => {});
+    mic = null;
+    blowSheet.hidden = true;
+  }
+  blowBtn.addEventListener('click', (e) => { e.stopPropagation(); mic ? stopBlow() : startBlow(); });
+  blowBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  $('#blowStop').addEventListener('click', stopBlow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') stopBlow(); });
 
   selectKind(kind);
   connect();

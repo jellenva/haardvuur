@@ -1,6 +1,7 @@
 // De kamer en de schouw in 3D (maten in meter).
 import * as THREE from '../lib/three/three.module.js';
 import * as TX from './textures.js';
+import { sootify, ashBedMaterial } from './materials.js';
 
 export const LAYOUT = {
   openW: 0.56,        // halve breedte van de opening
@@ -34,19 +35,32 @@ export function buildRoom(scene) {
   wall.position.set(0, 2, -0.40); scene.add(wall);
 
   const pl = TX.planks();
-  const floorMat = std({ map: tex(pl.map, [3, 3]), normalMap: tex(pl.normal, [3, 3], false), roughness: 0.75, normalScale: new THREE.Vector2(0.6, 0.6) });
+  const floorMat = std({ map: tex(pl.map, [3, 3]), normalMap: tex(pl.normal, [3, 3], false), roughness: 0.5, normalScale: new THREE.Vector2(0.6, 0.6) });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), floorMat);
-  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2.6); scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 2.6); floor.receiveShadow = true; scene.add(floor);
+
+  // lambrisering naast de schouw
+  const panelMat = std({ map: TX.woodBeam(1024, 128, [22, 38, 16]), roughness: 0.55 });
+  for (const s of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(5, 0.9, 0.03), panelMat);
+    panel.position.set(s * 3.5, 0.45, -0.385); panel.receiveShadow = true; scene.add(panel);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(5, 0.04, 0.05), panelMat);
+    rail.position.set(s * 3.5, 0.91, -0.37); scene.add(rail);
+    for (let k = 0; k < 6; k++) {
+      const inset = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.6, 0.01), std({ color: 0x2c1a0e, roughness: 0.6 }));
+      inset.position.set(s * (1.45 + k * 0.78), 0.47, -0.366); scene.add(inset);
+    }
+  }
 
   const skirting = new THREE.Mesh(new THREE.BoxGeometry(12, 0.12, 0.02), std({ color: 0x2a1a10, roughness: 0.6 }));
   skirting.position.set(0, 0.06, -0.39); scene.add(skirting);
 
   const rugM = new THREE.Mesh(new THREE.CircleGeometry(1, 64), std({ map: TX.rug(), roughness: 1 }));
-  rugM.rotation.x = -Math.PI / 2; rugM.scale.set(1.25, 0.62, 1); rugM.position.set(0, 0.004, 1.15); scene.add(rugM);
+  rugM.rotation.x = -Math.PI / 2; rugM.scale.set(1.25, 0.62, 1); rugM.position.set(0, 0.004, 1.15); rugM.receiveShadow = true; scene.add(rugM);
 
-  // voorkant van de schoorsteen: bakstenen met een boogopening
+  // voorkant van de schoorsteen: bakstenen met een boogopening (en roet dat zich opstapelt)
   const br = TX.bricks();
-  const brickMat = std({ map: tex(br.map, [1 / 1.6, 1 / 0.9]), normalMap: tex(br.normal, [1 / 1.6, 1 / 0.9], false), roughness: 0.92 });
+  const brickMat = sootify(std({ map: tex(br.map, [1 / 1.6, 1 / 0.9]), normalMap: tex(br.normal, [1 / 1.6, 1 / 0.9], false), roughness: 0.92 }));
   const shape = new THREE.Shape();
   shape.moveTo(-1.0, 0); shape.lineTo(1.0, 0); shape.lineTo(1.0, 1.36); shape.lineTo(-1.0, 1.36); shape.closePath();
   const hole = new THREE.Path();
@@ -70,14 +84,29 @@ export function buildRoom(scene) {
   scene.add(new THREE.Mesh(quad([-L.backW, B, L.backZ], [L.backW, B, L.backZ], [L.backW, T, L.backZ], [-L.backW, T, L.backZ]), innerMat));
   scene.add(new THREE.Mesh(quad([-L.openW, B, fz], [-L.backW, B, L.backZ], [-L.backW, T, L.backZ], [-L.openW, T, fz], [0.5, 1]), innerMat));
   scene.add(new THREE.Mesh(quad([L.backW, B, L.backZ], [L.openW, B, fz], [L.openW, T, fz], [L.backW, T, L.backZ], [0.5, 1]), innerMat));
-  const ashMat = std({ color: 0x2a221e, map: TX.stone(512, 256), roughness: 1 });
-  scene.add(new THREE.Mesh(quad([-L.openW, B + 0.001, fz], [L.openW, B + 0.001, fz], [L.backW, B + 0.001, L.backZ], [-L.backW, B + 0.001, L.backZ]).rotateX(0), ashMat));
+  const floorIn = new THREE.Mesh(quad([-L.openW, B + 0.001, fz], [L.openW, B + 0.001, fz], [L.backW, B + 0.001, L.backZ], [-L.backW, B + 0.001, L.backZ]),
+    std({ color: 0x2a221e, map: TX.stone(512, 256), roughness: 1 }));
+  floorIn.receiveShadow = true; scene.add(floorIn);
   const ceil = new THREE.Mesh(quad([-L.openW, L.ceiling, fz], [-L.backW, L.ceiling, L.backZ], [L.backW, L.ceiling, L.backZ], [L.openW, L.ceiling, fz]), std({ color: 0x050302 }));
   scene.add(ceil);
 
+  // asbed met gloeiende kooltjes
+  const ashGeo = new THREE.PlaneGeometry(0.98, 0.33, 56, 18);
+  const ap = ashGeo.attributes.position;
+  for (let i = 0; i < ap.count; i++) {
+    const x = ap.getX(i), y = ap.getY(i);
+    const mound = Math.max(0, 1 - (x * x) / 0.2 - (y * y) / 0.04);
+    ap.setZ(i, mound * 0.03 + (Math.sin(x * 37) * Math.cos(y * 51) * 0.5 + Math.random() * 0.5) * 0.006 * mound);
+  }
+  ashGeo.computeVertexNormals();
+  const ashMat = ashBedMaterial(TX.ashTexture(), TX.emberBed());
+  const ashBed = new THREE.Mesh(ashGeo, ashMat);
+  ashBed.rotation.x = -Math.PI / 2; ashBed.position.set(0, B + 0.002, -0.18); ashBed.receiveShadow = true;
+  scene.add(ashBed);
+
   // haardplaat
-  const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.10, 0.52), std({ map: TX.stone(), roughness: 0.7 }));
-  hearth.position.set(0, 0.05, 0.25); scene.add(hearth);
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.10, 0.52), std({ map: TX.stone(), roughness: 0.45 }));
+  hearth.position.set(0, 0.05, 0.25); hearth.receiveShadow = true; scene.add(hearth);
 
   // schouw: balk + plank
   const beamMat = std({ map: TX.woodBeam(), roughness: 0.7 });
@@ -156,7 +185,9 @@ export function buildRoom(scene) {
   const bristles = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.02), std({ color: 0x3a2a1a })); bristles.position.set(0.065, 0.1, 0.02); tools.add(bristles);
   tools.position.set(-1.32, 0, 0.3); scene.add(tools);
 
-  return { candles };
+  // het rooster en de haardbokken werpen schaduw op de haardplaat
+  scene.traverse((o) => { if (o.isMesh && o.material === iron) o.castShadow = true; });
+  return { candles, ashMat };
 }
 
 function rand(a, b) { return a + Math.random() * (b - a); }

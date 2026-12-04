@@ -1,5 +1,7 @@
-// Vuur, rook, vonken en explosies als shaders.
+// Vuur, rook, stoom, vonken, brokstukken en explosies.
 import * as THREE from '../lib/three/three.module.js';
+
+export const fxShared = { gain: { value: 1 }, wind: { value: 0 } };
 
 // ---------------------------------------------------------------- vlammen (één vlak per vlammentong)
 const FLAME_VERT = /* glsl */`
@@ -13,43 +15,49 @@ void main() {
 
 const FLAME_FRAG = /* glsl */`
 uniform sampler2D uNoise;
-uniform float uTime, uPower, uSeed, uHue, uCeil;
+uniform float uTime, uPower, uSeed, uCeil, uGain, uLean, uTintAmt;
+uniform vec3 uTint;
 varying vec2 vUv;
 varying float vWorldY;
 void main() {
   if (vWorldY > uCeil) discard;   // vlammen verdwijnen in de schouw
   vec2 uv = vUv;
+  uv.x -= uLean * uv.y * uv.y * 0.45;
   float t = uTime;
-  float n1 = texture2D(uNoise, vec2(uv.x * 0.7 + uSeed, uv.y * 0.55 - t * 0.85)).r;
-  float n2 = texture2D(uNoise, vec2(uv.x * 1.5 - uSeed * 1.3, uv.y * 1.15 - t * 1.55)).g;
-  float n3 = texture2D(uNoise, vec2(uv.x * 3.1 + uSeed * 0.7, uv.y * 2.3 - t * 2.6)).b;
-  float n = n1 * 0.5 + n2 * 0.32 + n3 * 0.18;
-  float x = (uv.x - 0.5) * 2.0 + (n2 - 0.5) * 0.75 * uv.y + (n3 - 0.5) * 0.18;
-  float halfW = mix(0.95, 0.04, pow(uv.y, 0.75));
-  float body = 1.0 - smoothstep(halfW * 0.15, halfW, abs(x));
-  float base = smoothstep(0.0, 0.12, uv.y);
-  float f = body * base * (1.25 - uv.y * 1.15) + (n - 0.5) * 1.45 - uv.y * 0.22;
+  // vervormde ruis: de vlam krult en scheurt los aan de top
+  vec2 q = vec2(uv.x * 0.8 + uSeed, uv.y * 0.6 - t * 0.55);
+  vec2 w = vec2(texture2D(uNoise, q).r, texture2D(uNoise, q + vec2(0.37, 0.11)).g) - 0.5;
+  vec2 p = vec2(uv.x * 1.5, uv.y * 1.2 - t * 1.35) + w * 0.55 + uSeed;
+  float n = texture2D(uNoise, p).b * 0.6 + texture2D(uNoise, p * 2.2 + vec2(0.0, -t * 0.8)).r * 0.4;
+  float x = (uv.x - 0.5) * 2.0 + w.x * 0.8 * uv.y;
+  float halfW = mix(0.92, 0.03, pow(uv.y, 0.7));
+  float body = 1.0 - smoothstep(halfW * 0.1, halfW, abs(x));
+  float base = smoothstep(0.0, 0.14, uv.y);
+  float f = body * base * (1.3 - uv.y * 1.2) + (n - 0.5) * 1.55 - uv.y * 0.15;
   f *= uPower;
-  f = clamp(f, 0.0, 1.6);
-  vec3 c = vec3(0.0);
-  c = mix(c, vec3(0.45, 0.04, 0.0), smoothstep(0.05, 0.3, f));
-  c = mix(c, vec3(1.0, 0.27, 0.02), smoothstep(0.25, 0.58, f));
-  c = mix(c, vec3(1.0, 0.6, 0.16), smoothstep(0.52, 0.9, f));
-  c = mix(c, vec3(1.0, 0.9, 0.66), smoothstep(0.9, 1.35, f));
-  // blauwe steekvlam (alcohol) of groene/roze tint (vuurwerk) via uHue
-  c = mix(c, vec3(0.25, 0.45, 1.0) * f, uHue);
-  float a = smoothstep(0.05, 0.45, f);
-  gl_FragColor = vec4(c, a);
+  float temp = clamp(f, 0.0, 1.6);
+  // zwarte-straler: donkerrood → oranje → geel → bijna wit, in HDR
+  vec3 c = vec3(1.0, 0.16, 0.015) * smoothstep(0.04, 0.38, temp)
+         + vec3(0.0, 0.3, 0.05) * smoothstep(0.32, 0.78, temp)
+         + vec3(0.0, 0.26, 0.32) * smoothstep(0.8, 1.4, temp);
+  c *= 0.55 + temp * 1.7;
+  // blauwige voet waar de vlam het hout raakt
+  c += vec3(0.04, 0.08, 0.35) * (1.0 - smoothstep(0.0, 0.22, uv.y)) * body * 0.7;
+  c = mix(c, uTint * (0.4 + temp * 1.8), uTintAmt);
+  float a = smoothstep(0.04, 0.45, temp);
+  gl_FragColor = vec4(c * uGain, a);
 }`;
 
 export class Flames {
-  constructor(scene, noise, max = 48) {
-    this.scene = scene;
+  constructor(scene, noise, max = 110) {
     this.geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.pool = [];
     for (let i = 0; i < max; i++) {
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uNoise: { value: noise }, uTime: { value: 0 }, uPower: { value: 0 }, uSeed: { value: Math.random() * 10 }, uHue: { value: 0 }, uCeil: { value: 1.08 } },
+        uniforms: {
+          uNoise: { value: noise }, uTime: { value: 0 }, uPower: { value: 0 }, uSeed: { value: Math.random() * 10 },
+          uCeil: { value: 1.08 }, uGain: fxShared.gain, uLean: { value: 0 }, uTint: { value: new THREE.Color(0.3, 0.55, 1.4) }, uTintAmt: { value: 0 },
+        },
         vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       });
@@ -61,22 +69,27 @@ export class Flames {
     this.used = 0;
   }
   begin() { this.used = 0; }
-  // x,y,z = onderkant midden van de vlam
-  add(x, y, z, w, h, power, seed, time, hue = 0, ceil = 1.08) {
-    if (this.used >= this.pool.length || power <= 0.02) return;
+  // x,y,z = voet van de vlam. o: {tint:[r,g,b], tintAmt, ceil, lean, rot}
+  add(x, y, z, w, h, power, seed, time, o) {
+    if (this.used >= this.pool.length || power <= 0.02 || h <= 0.005) return;
     const m = this.pool[this.used++];
     m.visible = true;
     m.position.set(x, y, z); m.scale.set(w, h, 1);
+    m.rotation.z = (o && o.rot) || 0;
     const u = m.material.uniforms;
-    u.uPower.value = power; u.uTime.value = time + seed * 3.1; u.uSeed.value = seed; u.uHue.value = hue; u.uCeil.value = ceil;
+    u.uPower.value = power; u.uTime.value = time + seed * 3.1; u.uSeed.value = seed;
+    u.uCeil.value = (o && o.ceil) || 1.08;
+    u.uLean.value = ((o && o.lean) || 0) + fxShared.wind.value * (0.5 + 0.25 * Math.sin(time * 6 + seed));
+    if (o && o.tint) { u.uTint.value.setRGB(o.tint[0], o.tint[1], o.tint[2]); u.uTintAmt.value = o.tintAmt ?? 1; }
+    else u.uTintAmt.value = 0;
   }
   end() { for (let i = this.used; i < this.pool.length; i++) this.pool[i].visible = false; }
 }
 
-// ---------------------------------------------------------------- billboards (rook, vuurballen)
+// ---------------------------------------------------------------- billboards (rook, stoom, vuurballen)
 const BB_VERT = /* glsl */`
 attribute vec3 iPos;
-attribute vec4 iData;   // x: grootte, y: leeftijd 0..1, z: donkerte/hitte, w: zaad
+attribute vec4 iData;   // x: grootte, y: leeftijd 0..1, z: donkerte (negatief = wit: stoom/meel), w: zaad
 varying vec2 vUv;
 varying vec4 vData;
 varying float vY;
@@ -104,22 +117,31 @@ void main() {
   float r = length(d) * 2.0;
   float n = texture2D(uNoise, vUv * 0.7 + vec2(vData.w * 3.0, -uTime * 0.03)).r;
   float n2 = texture2D(uNoise, vUv * 1.6 + vec2(vData.w * 5.0, -uTime * 0.05)).g;
-  float shape = 1.0 - smoothstep(0.25, 1.0, r + (n - 0.5) * 0.7 + (n2 - 0.5) * 0.3);
+  float shape = 1.0 - smoothstep(0.25, 1.0, r + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.3);
   float life = vData.y;
   float a = shape * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.55, 1.0, life));
-  vec3 col = mix(vec3(0.2, 0.19, 0.18), vec3(0.025, 0.022, 0.02), vData.z);
+  float dark = vData.z;
+  vec3 col;
+  float opacity;
+  if (dark >= 0.0) {
+    col = mix(vec3(0.16, 0.15, 0.145), vec3(0.018, 0.016, 0.015), dark);
+    opacity = 0.14 + dark * 0.78;
+    col += vec3(1.0, 0.42, 0.1) * uGlow * (1.0 - smoothstep(0.35, 0.95, vY)) * (1.0 - dark * 0.7) * 0.25;
+  } else {
+    col = vec3(0.75, 0.74, 0.72) * (0.85 + n2 * 0.3);   // stoom of meelwolk
+    opacity = 0.2 - dark * 0.28;
+    col += vec3(1.0, 0.45, 0.15) * uGlow * 0.2;
+  }
   col *= 0.75 + n2 * 0.5;
-  // onderkant van de rook kleurt oranje door het vuur
-  col += vec3(1.0, 0.42, 0.1) * uGlow * (1.0 - smoothstep(0.35, 0.95, vY)) * (1.0 - vData.z * 0.7) * 0.22;
-  gl_FragColor = vec4(col, a * (0.22 + vData.z * 0.68));
+  gl_FragColor = vec4(col, a * opacity);
 }`;
 
 const FIREBALL_FRAG = /* glsl */`
 uniform sampler2D uNoise;
-uniform float uTime;
+uniform float uTime, uGain;
 varying vec2 vUv; varying vec4 vData; varying float vY; varying float vClip;
 void main() {
-  if (vClip < 0.0) discard;
+  if (vClip < -0.3) discard;
   vec2 d = vUv - 0.5;
   float r = length(d) * 2.0;
   float n = texture2D(uNoise, vUv * 0.9 + vec2(vData.w * 4.0, -uTime * 0.4)).r;
@@ -127,10 +149,10 @@ void main() {
   float edge = r + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.3;
   float core = 1.0 - smoothstep(0.2, 1.0, edge);
   float age = vData.y;
-  vec3 col = mix(vec3(1.0, 0.95, 0.75), vec3(1.0, 0.5, 0.08), smoothstep(0.0, 0.3, age + (1.0 - core) * 0.35));
-  col = mix(col, vec3(0.55, 0.1, 0.02), smoothstep(0.3, 0.8, age));
+  vec3 col = mix(vec3(1.6, 1.3, 0.9), vec3(1.4, 0.55, 0.08), smoothstep(0.0, 0.3, age + (1.0 - core) * 0.35));
+  col = mix(col, vec3(0.5, 0.08, 0.01), smoothstep(0.3, 0.8, age));
   float a = core * (1.0 - smoothstep(0.5, 1.0, age)) * vData.z;
-  gl_FragColor = vec4(col * 1.3, a);
+  gl_FragColor = vec4(col * 2.2 * uGain, a);
 }`;
 
 export class Billboards {
@@ -146,7 +168,7 @@ export class Billboards {
     this.aData = new THREE.InstancedBufferAttribute(this.data, 4); this.aData.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iPos', this.aPos); g.setAttribute('iData', this.aData);
     g.instanceCount = 0;
-    this.uniforms = { uNoise: { value: noise }, uTime: { value: 0 }, uGlow: { value: 0 }, uCeil: { value: 1.08 } };
+    this.uniforms = { uNoise: { value: noise }, uTime: { value: 0 }, uGlow: { value: 0 }, uCeil: { value: 1.08 }, uGain: fxShared.gain };
     const fire = kind === 'fireball';
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: BB_VERT, fragmentShader: fire ? FIREBALL_FRAG : SMOKE_FRAG,
@@ -156,13 +178,13 @@ export class Billboards {
     this.mesh.renderOrder = fire ? 7 : 6;
     scene.add(this.mesh);
   }
-  // p: {x,y,z, vx,vy,vz, size, grow, life, dark, seed, age, drag}
+  // p: {x,y,z, vx,vy,vz, size, grow, life, dark, seed, drag, lift, ceiling}
   spawn(p) {
     if (this.items.length >= this.max) this.items.shift();
     p.age = 0; p.seed = p.seed ?? Math.random(); p.drag = p.drag ?? 0.4;
     this.items.push(p);
   }
-  update(dt, time, glow) {
+  update(dt, time, glow, wind) {
     this.uniforms.uTime.value = time; this.uniforms.uGlow.value = glow || 0;
     const it = this.items;
     for (let i = it.length - 1; i >= 0; i--) {
@@ -170,9 +192,9 @@ export class Billboards {
       if (p.age >= p.life) { it.splice(i, 1); continue; }
       const k = Math.exp(-p.drag * dt);
       p.vx *= k; p.vz *= k; p.vy = p.vy * k + (p.lift || 0) * dt;
+      if (wind && p.z < 0) p.vz -= wind * 0.6 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.size += p.grow * dt;
-      // rook verdwijnt in de schouw
       if (p.ceiling && p.y > p.ceiling) p.age = Math.max(p.age, p.life * 0.9);
     }
     const n = it.length;
@@ -186,7 +208,7 @@ export class Billboards {
   }
 }
 
-// ---------------------------------------------------------------- vonken en gloeiende stukjes
+// ---------------------------------------------------------------- vonken, druppels, gloeiende stukjes
 const SPARK_VERT = /* glsl */`
 attribute vec4 aColor;   // rgb + helderheid
 attribute float aSize;
@@ -199,15 +221,16 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 const SPARK_FRAG = /* glsl */`
+uniform float uGain;
 varying vec4 vColor;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.0, 1.0, r));
-  gl_FragColor = vec4(vColor.rgb * vColor.a, a * a);
+  gl_FragColor = vec4(vColor.rgb * vColor.a * uGain, a * a);
 }`;
 
 export class Sparks {
-  constructor(scene, max = 900) {
+  constructor(scene, max = 1200) {
     this.max = max; this.items = [];
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.size = new Float32Array(max);
     const g = new THREE.BufferGeometry();
@@ -216,7 +239,7 @@ export class Sparks {
     this.aSize = new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', this.aPos); g.setAttribute('aColor', this.aCol); g.setAttribute('aSize', this.aSize);
     g.setDrawRange(0, 0);
-    this.uniforms = { uScale: { value: 300 } };
+    this.uniforms = { uScale: { value: 300 }, uGain: fxShared.gain };
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: SPARK_VERT, fragmentShader: SPARK_FRAG,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -224,19 +247,19 @@ export class Sparks {
     this.points.frustumCulled = false; this.points.renderOrder = 8;
     scene.add(this.points);
   }
-  // p: {x,y,z, vx,vy,vz, g, life, size, color:[r,g,b], floor}
+  // p: {x,y,z, vx,vy,vz, g, life, size, color:[r,g,b], floor, ceiling, bright}
   spawn(p) {
     if (this.items.length >= this.max) return;
-    p.age = 0; p.color = p.color || null;
+    p.age = 0;
     this.items.push(p);
   }
-  update(dt) {
+  update(dt, wind) {
     const it = this.items;
     for (let i = it.length - 1; i >= 0; i--) {
       const p = it[i]; p.age += dt;
       if (p.age >= p.life) { it[i] = it[it.length - 1]; it.pop(); continue; }
       p.vy += p.g * dt;
-      p.vx += (Math.random() - 0.5) * 0.9 * dt; p.vz += (Math.random() - 0.5) * 0.5 * dt;
+      p.vx += (Math.random() - 0.5) * 0.9 * dt; p.vz += (Math.random() - 0.5) * 0.5 * dt - (wind || 0) * 0.5 * dt;
       p.vx *= 1 - 0.5 * dt; p.vz *= 1 - 0.5 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.floor !== undefined && p.y < p.floor) { p.y = p.floor; p.vy *= -0.3; p.vx *= 0.5; p.vz *= 0.5; }
@@ -248,8 +271,8 @@ export class Sparks {
       this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z;
       let r, g, b;
       if (p.color) { r = p.color[0]; g = p.color[1]; b = p.color[2]; }
-      else { r = 1; g = 0.85 - f * 0.6; b = 0.5 - f * 0.48; }
-      const br = (1 - f) * (p.bright || 1.6);
+      else { r = 1; g = 0.8 - f * 0.55; b = 0.45 - f * 0.43; }
+      const br = (1 - f) * (p.bright || 2.2);
       this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = br;
       this.size[i] = p.size * (1 - f * 0.5);
     }
@@ -258,22 +281,66 @@ export class Sparks {
   }
 }
 
-// ---------------------------------------------------------------- gloeiend asbed onder het rooster
-const EMBER_FRAG = /* glsl */`
-uniform sampler2D uMap; uniform sampler2D uNoise;
-uniform float uTime, uPower;
-varying vec2 vUv;
-void main() {
-  vec4 e = texture2D(uMap, vUv);
-  float n = texture2D(uNoise, vUv * vec2(2.0, 0.6) + vec2(uTime * 0.05, uTime * 0.03)).r;
-  float pulse = 0.55 + 0.9 * n;
-  gl_FragColor = vec4(e.rgb * pulse * uPower, e.a);
-}`;
-
-export function emberBedMaterial(map, noise) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uNoise: { value: noise }, uTime: { value: 0 }, uPower: { value: 1 } },
-    vertexShader: FLAME_VERT, fragmentShader: EMBER_FRAG,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
+// ---------------------------------------------------------------- brokstukken (hout, scherven, metaal) met zwaartekracht
+export class Debris {
+  constructor(scene, max = 140) {
+    this.max = max; this.items = [];
+    const geo = new THREE.DodecahedronGeometry(1, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive: 0xff5010, emissiveIntensity: 1 });
+    // per stuk: kleur via instanceColor, gloed via een eigen attribuut
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = aGlow;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vGlow;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow;');
+    };
+    mat.customProgramCacheKey = () => 'debris-v1';
+    this.mesh = new THREE.InstancedMesh(geo, mat, max);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.glow = new Float32Array(max);
+    this.aGlow = new THREE.InstancedBufferAttribute(this.glow, 1); this.aGlow.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aGlow', this.aGlow);
+    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    scene.add(this.mesh);
+    this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.s = new THREE.Vector3(); this.p = new THREE.Vector3();
+    this.c = new THREE.Color();
+  }
+  // p: {x,y,z, vx,vy,vz, size:[sx,sy,sz], color, glow, cool, life}
+  spawn(p) {
+    if (this.items.length >= this.max) this.items.shift();
+    p.age = 0; p.rx = Math.random() * 6; p.ry = Math.random() * 6; p.rz = Math.random() * 6;
+    p.wx = (Math.random() - 0.5) * 14; p.wy = (Math.random() - 0.5) * 14; p.wz = (Math.random() - 0.5) * 14;
+    this.items.push(p);
+  }
+  update(dt, floorAt) {
+    const it = this.items;
+    for (let i = it.length - 1; i >= 0; i--) {
+      const p = it[i]; p.age += dt;
+      if (p.age >= p.life) { it.splice(i, 1); continue; }
+      p.vy -= 9.8 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      p.rx += p.wx * dt; p.ry += p.wy * dt; p.rz += p.wz * dt;
+      const fl = floorAt(p.x, p.z) + p.size[1];
+      if (p.y < fl) {
+        p.y = fl;
+        if (p.vy < -0.5) { p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; p.wx *= 0.5; p.wy *= 0.5; p.wz *= 0.5; }
+        else { p.vy = 0; p.vx *= 0.8; p.vz *= 0.8; p.wx *= 0.8; p.wy *= 0.8; p.wz *= 0.8; }
+      }
+    }
+    const n = it.length;
+    for (let i = 0; i < n; i++) {
+      const p = it[i];
+      const fade = p.age > p.life - 1 ? (p.life - p.age) : 1;
+      this.p.set(p.x, p.y, p.z); this.q.setFromEuler(this.e.set(p.rx, p.ry, p.rz));
+      this.s.set(p.size[0] * fade, p.size[1] * fade, p.size[2] * fade);
+      this.mesh.setMatrixAt(i, this.m.compose(this.p, this.q, this.s));
+      this.mesh.setColorAt(i, this.c.setHex(p.color));
+      this.glow[i] = (p.glow || 0) * Math.exp(-p.age / (p.cool || 4));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.aGlow.needsUpdate = true;
+  }
 }

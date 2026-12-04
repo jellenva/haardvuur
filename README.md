@@ -8,11 +8,19 @@ oplaaiend vuur en knetterend geluid.
 - **Telefoon**: scan de QR-code op de tv of surf naar de site en typ de code van 4 letters.
 - Je hoeft niets te installeren. Meerdere telefoons kunnen tegelijk meedoen.
 
-Op de telefoon kies je: blok hout, takken, dennenappel, autoband (dikke zwarte rook),
-benzinekan (ontploft), kerstboom (enorme steekvlam) of vuurpijl. Je naam verschijnt op de tv.
+Op de telefoon kies je in vier tabbladen:
 
-De tv toont een 3D-haard (WebGL2 met Three.js). Kan het toestel geen WebGL2, dan valt de
-pagina automatisch terug op de getekende 2D-versie (`tv.js`).
+- **Hout**: blok hout (rond of gekloofd), takken, dennenappel, baseballbat
+- **Afval**: autoband (dikke zwarte rook), vuilzak, plastiek (blauwe vlammen), verfkan (deksel knalt eraf, gekleurd vuur), asbestplaat (knalt en barst), kerstboom
+- **Boem!**: benzinekan, gasbus (steekvlam, dan ontploffing), dynamiet (blaast alles de kamer in), vuurpijl
+- **Blussen**: zak meel, emmer water (stoom, het vuur gaat bijna uit)
+
+Met **Blazen** blaas je in de microfoon van je gsm en wakker je het vuur aan (werkt enkel via de https-link).
+Je naam verschijnt op de tv.
+
+De tv toont een 3D-haard (WebGL2 met Three.js) met gloed, hittetrilling, schaduwen en roet.
+De kwaliteit zakt vanzelf op trage toestellen (hoog → midden → laag). Kan het toestel geen
+WebGL2, dan valt de pagina automatisch terug op de getekende 2D-versie (`tv.js`).
 
 ## Bediening op de tv
 
@@ -20,7 +28,7 @@ pagina automatisch terug op de getekende 2D-versie (`tv.js`).
 | --- | --- |
 | OK | geluid aan, volledig scherm, QR-code weer tonen |
 | ↑ ← → ↓ | blok hout / takken / autoband / benzinekan gooien |
-| 1 – 7 | elk object rechtstreeks |
+| 1 – 9, 0 | de eerste tien objecten rechtstreeks |
 
 Het vuur dooft vanzelf als niemand hout bijlegt: een blok brandt ongeveer 4 minuten.
 
@@ -64,6 +72,7 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 
 - `?room=ABCD` vaste kamercode
 - `?zoom=2` inzoomen op het vuur
-- `?q=hd` tekenen op 1080p in plaats van 720p
+- `?q=low|medium|high` vaste kwaliteit (anders automatisch)
+- `?debug` toont kwaliteit en beelden per seconde
 - `?r=2d` de getekende versie forceren
-- `?throw=can` gooit bij het laden meteen iets op het vuur (log, sticks, cone, tire, can, tree, rocket)
+- `?throw=dynamite` gooit bij het laden meteen iets op het vuur

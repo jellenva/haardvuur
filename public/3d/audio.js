@@ -94,6 +94,22 @@ export function createAudio() {
       noiseBurst({ dur: 0.5, gain: 0.8, f0: 3000, f1: 300 });
       for (let i = 0; i < 30; i++) later(200 + Math.random() * 1500, () => crackle(0.2 + Math.random() * 0.4));
     },
+    // stoom: lang sissen
+    hiss(dur = 3) { if (running()) { noiseBurst({ dur, gain: 0.55, type: 'highpass', f0: 2500, q: 0.4 }); noiseBurst({ dur: 0.4, gain: 0.6, f0: 500 }); } },
+    // zak meel: doffe plof
+    poof() { if (running()) { tone({ dur: 0.35, gain: 0.6, f0: 110, f1: 45 }); noiseBurst({ dur: 0.9, gain: 0.5, f0: 900, f1: 200 }); } },
+    // gasbus: blazende straal
+    jet(dur) { if (running()) { noiseBurst({ dur, gain: 0.45, type: 'bandpass', f0: 1800, q: 0.6 }); noiseBurst({ dur, gain: 0.3, f0: 300 }); } },
+    // asbest: harde knal en gekraak
+    crack() {
+      if (!running()) return;
+      noiseBurst({ dur: 0.12, gain: 0.9, type: 'highpass', f0: 1500 });
+      tone({ dur: 0.18, gain: 0.5, f0: 300, f1: 90, type: 'triangle' });
+      for (let i = 0; i < 5; i++) later(30 + Math.random() * 250, () => crackle(0.6));
+    },
+    splash() { if (running()) { noiseBurst({ dur: 0.8, gain: 0.7, type: 'bandpass', f0: 1200, f1: 400, q: 0.5 }); } },
+    // blazen: extra geruis van het vuur
+    wind(level) { if (running() && level > 0.02) roar.gain.setTargetAtTime(0.04 + 0.6 * level, ac.currentTime, 0.1); },
     update(dt, level) {
       if (!running()) return;
       const t = ac.currentTime;

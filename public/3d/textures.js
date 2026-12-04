@@ -391,4 +391,92 @@ export function emberBed() {
   return toTexture(c);
 }
 
+// gekloofd hout: licht, met nerven in de lengte (v)
+export function splitWood() {
+  const w = 256, h = 512, c = makeCanvas(w, h), g = c.getContext('2d');
+  const hc = makeCanvas(w, h), hg = hc.getContext('2d');
+  g.fillStyle = '#b48a5a'; g.fillRect(0, 0, w, h);
+  hg.fillStyle = '#909090'; hg.fillRect(0, 0, w, h);
+  for (let i = 0; i < 90; i++) {
+    let x = Math.random() * w; const lw = rand(0.6, 3), dark = Math.random() < 0.5;
+    g.strokeStyle = dark ? `rgba(90,55,25,${rand(0.2, 0.55).toFixed(2)})` : `rgba(230,200,150,${rand(0.15, 0.4).toFixed(2)})`;
+    hg.strokeStyle = dark ? '#606060' : '#b8b8b8';
+    g.lineWidth = hg.lineWidth = lw;
+    g.beginPath(); hg.beginPath(); g.moveTo(x, 0); hg.moveTo(x, 0);
+    for (let y = 0; y <= h; y += 16) { x += rand(-1.5, 1.5); g.lineTo(x, y); hg.lineTo(x, y); }
+    g.stroke(); hg.stroke();
+  }
+  // splinters en scheuren
+  for (let i = 0; i < 18; i++) {
+    const x = Math.random() * w, y = Math.random() * h, l = rand(20, 90);
+    g.strokeStyle = 'rgba(40,22,8,0.7)'; g.lineWidth = rand(1, 2.5); hg.strokeStyle = '#202020'; hg.lineWidth = 3;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand(-4, 4), y + l); g.stroke();
+    hg.beginPath(); hg.moveTo(x, y); hg.lineTo(x + rand(-4, 4), y + l); hg.stroke();
+  }
+  speckle(g, w, h, 3000, 0.1, false);
+  return { map: toTexture(c), normal: toTexture(normalFromHeight(hc, 4, true), { srgb: false }) };
+}
+
+export function ashTexture() {
+  const s = 512, c = makeCanvas(s, s / 2), g = c.getContext('2d');
+  g.fillStyle = '#3a3633'; g.fillRect(0, 0, s, s / 2);
+  for (let i = 0; i < 20000; i++) {
+    const v = Math.round(rand(30, 140));
+    g.fillStyle = `rgba(${v},${v - 3},${v - 6},${rand(0.2, 0.7).toFixed(2)})`;
+    g.fillRect(Math.random() * s, Math.random() * s / 2, rand(1, 3), rand(1, 3));
+  }
+  for (let i = 0; i < 60; i++) {
+    g.fillStyle = `rgba(10,8,6,${rand(0.4, 0.8).toFixed(2)})`;
+    g.beginPath(); g.ellipse(Math.random() * s, Math.random() * s / 2, rand(3, 12), rand(2, 6), rand(0, 3), 0, Math.PI * 2); g.fill();
+  }
+  return toTexture(c);
+}
+
+export function paper(text) {
+  const w = 256, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+  g.fillStyle = '#d9c9a6'; g.fillRect(0, 0, w, h);
+  speckle(g, w, h, 4000, 0.08, false);
+  for (let i = 0; i < 30; i++) { g.strokeStyle = `rgba(120,100,70,${rand(0.05, 0.2).toFixed(2)})`; g.beginPath(); g.moveTo(0, Math.random() * h); g.lineTo(w, Math.random() * h); g.stroke(); }
+  if (text) {
+    g.fillStyle = '#7a2a18'; g.font = 'bold 54px Georgia, serif'; g.textAlign = 'center';
+    g.fillText(text, w / 2, h / 2 + 18);
+    g.strokeStyle = '#7a2a18'; g.lineWidth = 4; g.strokeRect(24, 70, w - 48, 116);
+  }
+  return toTexture(c);
+}
+
+export function corrugated() {
+  const w = 512, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+  g.fillStyle = '#9a9890'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 9000; i++) {
+    const v = Math.round(rand(110, 190)); g.fillStyle = `rgba(${v},${v},${v - 8},${rand(0.1, 0.4).toFixed(2)})`;
+    g.fillRect(Math.random() * w, Math.random() * h, rand(1, 3), rand(1, 2));
+  }
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(70,80,50,${rand(0.08, 0.25).toFixed(2)})`;
+    g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, rand(10, 50), rand(6, 30), 0, 0, Math.PI * 2); g.fill();
+  }
+  return toTexture(c);
+}
+
+export function label(bg, fg, text, sub) {
+  const w = 512, h = 256, c = makeCanvas(w, h), g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = fg; g.font = 'bold 76px Arial, sans-serif'; g.textAlign = 'center';
+  g.fillText(text, w / 2, h / 2 + 20);
+  if (sub) { g.font = 'bold 28px Arial, sans-serif'; g.fillText(sub, w / 2, h / 2 + 66); }
+  speckle(g, w, h, 1500, 0.15, false);
+  return toTexture(c);
+}
+
+export function zinc() {
+  const s = 256, c = makeCanvas(s, s), g = c.getContext('2d');
+  g.fillStyle = '#8f9496'; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 300; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '40,45,48'},${rand(0.03, 0.12).toFixed(2)})`;
+    g.beginPath(); g.ellipse(Math.random() * s, Math.random() * s, rand(4, 20), rand(3, 12), rand(0, 3), 0, Math.PI * 2); g.fill();
+  }
+  return toTexture(c);
+}
+
 export { toTexture, normalFromHeight, rand, clamp };

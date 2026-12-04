@@ -5,7 +5,10 @@ const CODE = "[A-HJ-NP-Za-hj-np-z]{4}";
 const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
 const PHONE_PATH = new RegExp(`^/(${CODE})/?$`);
 
-const KINDS = new Set(["log", "sticks", "cone", "tire", "can", "tree", "rocket"]);
+const KINDS = new Set([
+  "log", "sticks", "cone", "bat", "tire", "bag", "plastic", "paint", "asbestos", "tree",
+  "can", "gas", "dynamite", "rocket", "flour", "water",
+]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
 // Naam van een speler: hoogstens 16 tekens, geen stuurtekens of HTML-haakjes.
 const cleanName = (v) => String(v || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16);
@@ -62,7 +65,15 @@ export class Room extends DurableObject {
     try { msg = JSON.parse(message); } catch { return; }
     const role = this.ctx.getTags(ws)[0];
 
-    if (role === "phone" && msg.t === "name") {
+    if (role === "phone" && msg.t === "blow") {
+      // blazen in de microfoon: hoogstens ~12 keer per seconde doorsturen
+      const att = ws.deserializeAttachment() || {};
+      const now = Date.now();
+      if (now - (att.lastBlow || 0) < 80) return;
+      ws.serializeAttachment({ ...att, lastBlow: now });
+      const out = { t: "blow", s: clamp(msg.s, 0, 1), name: att.name || "" };
+      for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, out);
+    } else if (role === "phone" && msg.t === "name") {
       const att = ws.deserializeAttachment() || {};
       ws.serializeAttachment({ ...att, name: cleanName(msg.name) });
       this.broadcastStatus();
