@@ -62,17 +62,36 @@
   #wood { position: absolute; left: 50%; bottom: 16%; width: min(78vw, 360px); transform-origin: 50% 60%;
     margin-left: calc(min(78vw, 360px) / -2); will-change: transform; pointer-events: none; }
   #wood svg { display: block; width: 100%; height: auto; }
-  #wood.cone { width: min(46vw, 210px); margin-left: calc(min(46vw, 210px) / -2); }
+  #wood.k-cone { width: min(46vw, 210px); margin-left: calc(min(46vw, 210px) / -2); }
+  #wood.k-tire { width: min(54vw, 250px); margin-left: calc(min(54vw, 250px) / -2); }
+  #wood.k-can { width: min(46vw, 210px); margin-left: calc(min(46vw, 210px) / -2); }
+  #wood.k-tree { width: min(46vw, 210px); margin-left: calc(min(46vw, 210px) / -2); bottom: 12%; }
+  #wood.k-rocket { width: min(22vw, 100px); margin-left: calc(min(22vw, 100px) / -2); bottom: 12%; }
   .toast { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); background: rgba(30,14,6,.92); border: 1px solid var(--line);
     padding: 10px 16px; border-radius: 14px; font-size: 14px; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; width: max-content; max-width: 80%; }
   .toast.show { opacity: 1; }
 
-  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 2px 0 14px; }
-  nav button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 9px; border-radius: 16px;
-    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; }
-  nav button .ico { height: 34px; width: 100%; display: flex; align-items: center; justify-content: center; }
+  nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 2px 0 14px; }
+  nav button { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px 7px; border-radius: 14px;
+    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 11.5px; white-space: nowrap; }
+  nav button .ico { height: 30px; width: 100%; display: flex; align-items: center; justify-content: center; }
   nav button .ico svg { height: 100%; width: auto; max-width: 86%; }
   nav button.on { border-color: var(--accent); background: #2c170b; box-shadow: 0 0 0 3px rgba(255,154,60,.18); }
+  nav button.cooling::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent);
+    animation: cool var(--cool, 3s) linear forwards; }
+  @keyframes cool { from { width: 100%; } to { width: 0; } }
+
+  .me { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; max-width: 40vw; }
+  .me span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #nameSheet { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px 16px; background: rgba(10,5,2,.88); }
+  #nameSheet .box { width: 100%; max-width: 340px; text-align: center; }
+  #nameSheet h2 { margin: 0 0 6px; font-size: 22px; }
+  #nameSheet p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  #nameInput { width: 100%; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--panel); color: #fff;
+    font: inherit; font-size: 20px; text-align: center; -webkit-user-select: text; user-select: text; margin-bottom: 12px; }
+  #nameInput:focus { outline: none; border-color: var(--accent); }
+  .link { margin-top: 10px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 14px; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -90,10 +109,20 @@
   </div>
 </section>
 
+<section id="nameSheet" hidden>
+  <form class="box" id="nameForm" autocomplete="off">
+    <h2>Hoe heet je?</h2>
+    <p>Je naam verschijnt op de tv als je iets op het vuur gooit.</p>
+    <input id="nameInput" maxlength="16" placeholder="Je naam" aria-label="Je naam" autocorrect="off" spellcheck="false">
+    <button class="btn" type="submit" style="width:100%">Klaar</button>
+    <button class="link" id="nameSkip" type="button">Overslaan</button>
+  </form>
+</section>
+
 <main id="app" hidden>
   <header>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinden…</span></div>
-    <div class="room">Code <b id="roomCode"></b></div>
+    <button class="me" id="meChip" type="button" aria-label="Naam wijzigen"><span id="meName">Naam?</span> ✎</button>
   </header>
   <div class="meter">
     <div class="meter-top"><span>Vuur</span><b id="meterText">–</b></div>

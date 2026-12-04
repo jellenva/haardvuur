@@ -9,7 +9,18 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   body { font-family: -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #f3dcc0; }
-  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #scene, #scene3d { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #scene3d { display: none; }
+  .is3d #scene { display: none; }
+  .is3d #scene3d { display: block; }
+  .vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%); }
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
+
+  #toasts { position: fixed; left: 3.2vw; top: 4vh; display: flex; flex-direction: column; gap: 1vh; pointer-events: none; }
+  .toast { padding: 1vh 1.8vh; border-radius: 3vh; background: rgba(16, 8, 4, 0.72); color: #ffe2bf;
+    font-size: 2vh; opacity: 0; transform: translateX(-2vh); transition: opacity 0.6s, transform 0.6s; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: none; }
 
   .card {
     position: fixed; right: 3.2vw; top: 27vh; width: 24vh;
@@ -46,6 +57,10 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<canvas id="scene3d"></canvas>
+<div class="vignette"></div>
+<div id="flash"></div>
+<div id="toasts"></div>
 
 <aside class="card" id="card">
   <canvas class="qr" id="qr" width="1" height="1"></canvas>
@@ -60,6 +75,32 @@
 <div class="sound" id="sound"><kbd>OK</kbd> geluid aan · <kbd>↑</kbd> zelf een blok gooien</div>
 
 <script src="/lib/qrcode.js"></script>
-<script src="/tv.js"></script>
+<script>
+  // Telefoon op de tv-pagina? Naar het invoerscherm. (Enkel op basis van de user agent:
+  // smart-tv's melden soms een klein scherm met aanraakbediening.)
+  (function () {
+    var ua = navigator.userAgent || '', q = location.search;
+    var isTV = /SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AFT|CrKey|GoogleTV|Android TV|AppleTV|\bTV\b/i.test(ua);
+    var isPhone = /iPhone|iPod|Android.+Mobile|Windows Phone/i.test(ua);
+    if (!/[?&]tv\b/.test(q) && isPhone && !isTV) { location.replace('/join'); return; }
+
+    // 3D als de tv WebGL2 kan, anders de getekende versie.
+    var gl = false;
+    try { gl = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { gl = false; }
+    function load2d() {
+      if (window.__haard2d) return;
+      window.__haard2d = true;
+      document.documentElement.classList.remove('is3d');
+      var s = document.createElement('script'); s.src = '/tv.js'; document.body.appendChild(s);
+    }
+    if (!gl || /[?&]r=2d\b/.test(q)) { load2d(); return; }
+    document.documentElement.classList.add('is3d');
+    var m = document.createElement('script'); m.type = 'module'; m.src = '/tv3d.js';
+    m.onerror = load2d;
+    document.body.appendChild(m);
+    // lukt het 3D-beeld niet binnen 12 seconden, dan toch de getekende versie
+    setTimeout(function () { if (!window.__haard3dReady) load2d(); }, 12000);
+  })();
+</script>
 </body>
 </html>

@@ -562,7 +562,10 @@
     return best;
   }
 
+  // De getekende versie kent de nieuwe 3D-objecten niet: dichtstbijzijnde soort gebruiken.
+  const FALLBACK = { tire: 'log', can: 'sticks', tree: 'sticks', rocket: 'cone' };
   function throwWood(kind, aim, power, spin) {
+    if (!DEFS[kind]) kind = FALLBACK[kind];
     if (!DEFS[kind]) return;
     aim = clamp(+aim || 0, -1, 1); power = clamp(+power || 0.5, 0, 1); spin = clamp(+spin || 0, -1, 1);
     if (flying.length > 6) return;

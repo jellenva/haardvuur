@@ -8,13 +8,19 @@ oplaaiend vuur en knetterend geluid.
 - **Telefoon**: scan de QR-code op de tv of surf naar de site en typ de code van 4 letters.
 - Je hoeft niets te installeren. Meerdere telefoons kunnen tegelijk meedoen.
 
+Op de telefoon kies je: blok hout, takken, dennenappel, autoband (dikke zwarte rook),
+benzinekan (ontploft), kerstboom (enorme steekvlam) of vuurpijl. Je naam verschijnt op de tv.
+
+De tv toont een 3D-haard (WebGL2 met Three.js). Kan het toestel geen WebGL2, dan valt de
+pagina automatisch terug op de getekende 2D-versie (`tv.js`).
+
 ## Bediening op de tv
 
 | Toets | Wat het doet |
 | --- | --- |
 | OK | geluid aan, volledig scherm, QR-code weer tonen |
-| ↑ | zelf een blok hout gooien |
-| ← / → | takken / dennenappel gooien |
+| ↑ ← → ↓ | blok hout / takken / autoband / benzinekan gooien |
+| 1 – 7 | elk object rechtstreeks |
 
 Het vuur dooft vanzelf als niemand hout bijlegt: een blok brandt ongeveer 4 minuten.
 
@@ -26,7 +32,8 @@ telefoon ──swipe──▶ Cloudflare Worker ──▶ Durable Object "kamer 
    └──────────────────── vuurstand (hoe hard het brandt) ◀────────────────┘
 ```
 
-- `public/index.html` + `public/tv.js`: de haard (canvas-animatie, geluid gegenereerd met Web Audio).
+- `public/index.html` + `public/tv3d.js` + `public/3d/`: de 3D-haard (scène, procedurele texturen, vlammen-, rook- en explosieshaders, objecten, geluid).
+- `public/tv.js`: de getekende 2D-versie als reserve.
 - `public/phone.html` + `public/phone.js`: de controller voor de telefoon.
 - `src/worker.js`: de Worker en de Durable Object die per kamercode de WebSockets van tv en telefoons koppelt.
 
@@ -58,4 +65,5 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 - `?room=ABCD` vaste kamercode
 - `?zoom=2` inzoomen op het vuur
 - `?q=hd` tekenen op 1080p in plaats van 720p
-- `?throw=log` gooit bij het laden meteen een blok op het vuur
+- `?r=2d` de getekende versie forceren
+- `?throw=can` gooit bij het laden meteen iets op het vuur (log, sticks, cone, tire, can, tree, rocket)

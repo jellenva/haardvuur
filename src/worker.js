@@ -5,8 +5,10 @@ const CODE = "[A-HJ-NP-Za-hj-np-z]{4}";
 const WS_PATH = new RegExp(`^/ws/(${CODE})$`);
 const PHONE_PATH = new RegExp(`^/(${CODE})/?$`);
 
-const KINDS = new Set(["log", "sticks", "cone"]);
+const KINDS = new Set(["log", "sticks", "cone", "tire", "can", "tree", "rocket"]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
+// Naam van een speler: hoogstens 16 tekens, geen stuurtekens of HTML-haakjes.
+const cleanName = (v) => String(v || "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 16);
 
 export default {
   async fetch(request, env) {
@@ -42,7 +44,8 @@ export class Room extends DurableObject {
     const role = new URL(request.url).searchParams.get("role") === "tv" ? "tv" : "phone";
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
-    server.serializeAttachment(role === "tv" ? { level: 0.5 } : { last: 0 });
+    // de naam komt daarna via een bericht, niet in de URL
+    server.serializeAttachment(role === "tv" ? { level: 0.5 } : { last: 0, name: "" });
 
     // Nieuwe telefoon krijgt meteen de huidige vuurstand
     if (role === "phone") {
@@ -59,7 +62,11 @@ export class Room extends DurableObject {
     try { msg = JSON.parse(message); } catch { return; }
     const role = this.ctx.getTags(ws)[0];
 
-    if (role === "phone" && msg.t === "throw" && KINDS.has(msg.kind)) {
+    if (role === "phone" && msg.t === "name") {
+      const att = ws.deserializeAttachment() || {};
+      ws.serializeAttachment({ ...att, name: cleanName(msg.name) });
+      this.broadcastStatus();
+    } else if (role === "phone" && msg.t === "throw" && KINDS.has(msg.kind)) {
       // Kleine rem tegen spammen
       const att = ws.deserializeAttachment() || {};
       const now = Date.now();
@@ -72,6 +79,7 @@ export class Room extends DurableObject {
         aim: clamp(msg.aim, -1, 1),
         power: clamp(msg.power, 0, 1),
         spin: clamp(msg.spin, -1, 1),
+        name: att.name || "",
       };
       for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, out);
     } else if (role === "tv" && msg.t === "fire") {
@@ -93,7 +101,11 @@ export class Room extends DurableObject {
   broadcastStatus(leaving) {
     const all = this.ctx.getWebSockets().filter((s) => s !== leaving);
     const count = (tag) => all.filter((s) => this.ctx.getTags(s)[0] === tag).length;
-    const status = { t: "status", tvs: count("tv"), phones: count("phone") };
+    const names = all
+      .filter((s) => this.ctx.getTags(s)[0] === "phone")
+      .map((s) => (s.deserializeAttachment() || {}).name || "")
+      .slice(0, 12);
+    const status = { t: "status", tvs: count("tv"), phones: count("phone"), names };
     for (const s of all) this.send(s, status);
   }
 

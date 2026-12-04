@@ -98,21 +98,109 @@
       '<g clip-path="url(#' + u + 'c)">' + scales + '</g></svg>';
   }
 
-  const woodSVG = (k) => (k === 'sticks' ? sticksSVG() : k === 'cone' ? coneSVG() : logSVG());
+  function tireSVG() {
+    const u = 't' + uid++;
+    let tread = '';
+    for (let i = 0; i < 44; i++) {
+      const a = i / 44 * 360;
+      tread += '<rect x="96" y="10" width="8" height="12" rx="1.5" fill="#070707" transform="rotate(' + r1(a) + ' 100 100)"/>';
+    }
+    return '<svg viewBox="0 0 200 206" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>' +
+      '<radialGradient id="' + u + 'r" cx=".5" cy=".5" r=".5"><stop offset=".52" stop-color="#0b0b0b"/><stop offset=".6" stop-color="#2c2c2c"/>' +
+      '<stop offset=".72" stop-color="#1c1c1c"/><stop offset=".9" stop-color="#262626"/><stop offset="1" stop-color="#0d0d0d"/></radialGradient>' +
+      '<path id="' + u + 'p" d="M100 100m-66 0a66 66 0 1 1 132 0"/></defs>' +
+      '<ellipse cx="100" cy="198" rx="78" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<path d="M12 100a88 88 0 1 0 176 0a88 88 0 1 0-176 0ZM54 100a46 46 0 1 0 92 0a46 46 0 1 0-92 0Z" fill-rule="evenodd" fill="url(#' + u + 'r)"/>' +
+      tread +
+      '<circle cx="100" cy="100" r="46" fill="none" stroke="#3a3a3a" stroke-width="3"/>' +
+      '<text font-family="Arial,sans-serif" font-size="11" font-weight="700" fill="#5a5a5a" letter-spacing="2"><textPath href="#' + u + 'p" startOffset="50%" text-anchor="middle">HAARDVUUR 205/55 R16</textPath></text></svg>';
+  }
+
+  function canSVG() {
+    const u = 'k' + uid++;
+    return '<svg viewBox="0 0 200 230" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>' +
+      '<linearGradient id="' + u + 'b" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7a0e09"/><stop offset=".35" stop-color="#d0261a"/><stop offset=".6" stop-color="#b81c12"/><stop offset="1" stop-color="#5e0a06"/></linearGradient></defs>' +
+      '<ellipse cx="100" cy="222" rx="76" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<rect x="56" y="22" width="9" height="34" rx="3" fill="#a3170f"/><rect x="96" y="22" width="9" height="34" rx="3" fill="#a3170f"/><rect x="136" y="22" width="9" height="34" rx="3" fill="#a3170f"/>' +
+      '<rect x="48" y="16" width="104" height="12" rx="6" fill="#c41f14"/>' +
+      '<path d="M150 42l18-18 12 12-18 18z" fill="#222"/><rect x="164" y="18" width="20" height="12" rx="3" transform="rotate(45 174 24)" fill="#111"/>' +
+      '<rect x="30" y="48" width="140" height="170" rx="18" fill="url(#' + u + 'b)"/>' +
+      '<rect x="40" y="58" width="120" height="150" rx="12" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3"/>' +
+      '<path d="M50 70L150 196M150 70L50 196" stroke="rgba(0,0,0,.28)" stroke-width="10" stroke-linecap="round"/>' +
+      '<path d="M48 67L148 193M148 67L48 193" stroke="rgba(255,190,170,.25)" stroke-width="4" stroke-linecap="round"/>' +
+      '<rect x="80" y="112" width="40" height="38" rx="5" fill="#f2d21c"/><path d="M100 118l14 26H86z" fill="none" stroke="#111" stroke-width="3"/><text x="100" y="142" font-family="Arial" font-size="13" font-weight="900" text-anchor="middle" fill="#111">!</text></svg>';
+  }
+
+  function treeSVG() {
+    const balls = [[78, 150, '#c0181c'], [128, 140, '#d8a530'], [100, 112, '#2850b8'], [70, 196, '#d8a530'], [132, 190, '#c0181c'], [104, 176, '#e0e0e0'], [88, 80, '#c0181c'], [116, 88, '#d8a530']];
+    return '<svg viewBox="0 0 200 250" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+      '<ellipse cx="100" cy="242" rx="62" ry="7" fill="rgba(0,0,0,.45)"/>' +
+      '<rect x="90" y="212" width="20" height="30" rx="3" fill="#5a3a20"/>' +
+      '<path d="M100 120L170 218H30Z" fill="#17442a"/><path d="M100 120L170 218H100Z" fill="#11351f"/>' +
+      '<path d="M100 72L156 160H44Z" fill="#1d5433"/><path d="M100 72L156 160H100Z" fill="#163f27"/>' +
+      '<path d="M100 30L140 104H60Z" fill="#23633c"/><path d="M100 30L140 104H100Z" fill="#1a4b2e"/>' +
+      balls.map(([x, y, c]) => '<circle cx="' + x + '" cy="' + y + '" r="7" fill="' + c + '"/><circle cx="' + (x - 2) + '" cy="' + (y - 2) + '" r="2" fill="rgba(255,255,255,.6)"/>').join('') +
+      '<path d="M100 8l6 14 15 1-11 10 4 15-14-8-14 8 4-15-11-10 15-1z" fill="#ffd34a" stroke="#c9961a" stroke-width="1.5"/></svg>';
+  }
+
+  function rocketSVG() {
+    const u = 'r' + uid++;
+    return '<svg viewBox="0 0 120 270" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>' +
+      '<linearGradient id="' + u + 's" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".4" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient></defs>' +
+      '<ellipse cx="60" cy="262" rx="30" ry="5" fill="rgba(0,0,0,.45)"/>' +
+      '<rect x="70" y="100" width="6" height="160" rx="3" fill="#a07c4a"/>' +
+      '<rect x="40" y="40" width="34" height="100" fill="#f2ede4"/>' +
+      '<rect x="40" y="40" width="34" height="16" fill="#c4161c"/><rect x="40" y="72" width="34" height="16" fill="#c4161c"/><rect x="40" y="104" width="34" height="16" fill="#1d3f8f"/><rect x="40" y="124" width="34" height="16" fill="#c4161c"/>' +
+      '<rect x="40" y="40" width="34" height="100" fill="url(#' + u + 's)"/>' +
+      '<path d="M57 6L78 42H36Z" fill="#c4161c"/><path d="M57 6L78 42H57Z" fill="#8f0f13"/>' +
+      '<path d="M57 140q-4 12 3 22" stroke="#555" stroke-width="2" fill="none"/></svg>';
+  }
+
+  const SVGS = { log: logSVG, sticks: sticksSVG, cone: coneSVG, tire: tireSVG, can: canSVG, tree: treeSVG, rocket: rocketSVG };
+  const woodSVG = (k) => (SVGS[k] || logSVG)();
 
   // ---------------------------------------------------------------- opbouw
   $('#app').hidden = false;
-  $('#roomCode').textContent = room;
+  if ($('#roomCode')) $('#roomCode').textContent = room;
   document.title = 'Haardvuur · ' + room;
 
+  // cool: wachttijd (ms) voor de zware dingen, zodat het niet één grote explosie wordt
   const KINDS = [
     { id: 'log', label: 'Blok hout' },
     { id: 'sticks', label: 'Takken' },
     { id: 'cone', label: 'Dennenappel' },
+    { id: 'tire', label: 'Autoband', cool: 2500 },
+    { id: 'can', label: 'Benzinekan', cool: 4000 },
+    { id: 'tree', label: 'Kerstboom', cool: 3000 },
+    { id: 'rocket', label: 'Vuurpijl', cool: 2500 },
   ];
   const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds');
   let kind = 'log', busy = false, count = 0, status = 'connecting';
+  const lastThrow = {};
   try { const k = localStorage.getItem('haardvuur.kind'); if (KINDS.some((x) => x.id === k)) kind = k; } catch (e) { /* geen opslag */ }
+
+  // ---------------------------------------------------------------- naam
+  let myName = '';
+  try { myName = localStorage.getItem('haardvuur.name') || ''; } catch (e) { /* geen opslag */ }
+  const cleanName = (v) => String(v || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16);
+  function showName() { $('#meName').textContent = myName || 'Naam?'; }
+  function askName() {
+    const sheet = $('#nameSheet'), input = $('#nameInput');
+    input.value = myName; sheet.hidden = false;
+    setTimeout(() => input.focus(), 150);
+  }
+  $('#nameForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    myName = cleanName($('#nameInput').value);
+    try { localStorage.setItem('haardvuur.name', myName); } catch (err) { /* geen opslag */ }
+    $('#nameSheet').hidden = true;
+    showName();
+    send({ t: 'name', name: myName });
+  });
+  $('#nameSkip').addEventListener('click', () => { $('#nameSheet').hidden = true; });
+  $('#meChip').addEventListener('click', askName);
+  showName();
+  if (!myName) askName();
 
   for (const k of KINDS) {
     const b = document.createElement('button');
@@ -130,7 +218,7 @@
   }
 
   function freshWood(animate) {
-    wood.className = kind === 'cone' ? 'cone' : '';
+    wood.className = 'k-' + kind;
     wood.innerHTML = woodSVG(kind);
     wood.style.opacity = '1';
     if (!animate) { wood.style.transition = 'none'; wood.style.transform = ''; return; }
@@ -193,7 +281,11 @@
     const h = stage.clientHeight, w = stage.clientWidth;
     const isThrow = (vy < -0.45 && dy < -40) || dy < -h * 0.4;
 
-    if (isThrow && status === 'ok') {
+    const k = KINDS.find((x) => x.id === kind);
+    const wait = k.cool ? k.cool - (Date.now() - (lastThrow[kind] || 0)) : 0;
+    if (isThrow && status === 'ok' && wait > 0) {
+      toast('Nog ' + Math.ceil(wait / 1000) + ' s geduld voor de volgende ' + k.label.toLowerCase() + '…');
+    } else if (isThrow && status === 'ok') {
       throwIt({
         aim: clamp(((last.x - stage.getBoundingClientRect().left - w / 2) / (w / 2)) * 0.6 + vx * 0.35, -1, 1),
         power: clamp((-vy - 0.3) / 2.2, 0.15, 1),
@@ -201,7 +293,7 @@
       }, dx, vx);
       return;
     }
-    if (isThrow) toast(status === 'notv' ? 'De haard is niet verbonden. Staat de haard-pagina open op de tv?' : 'Nog niet verbonden, even geduld…');
+    if (isThrow && status !== 'ok') toast(status === 'notv' ? 'De haard is niet verbonden. Staat de haard-pagina open op de tv?' : 'Nog niet verbonden, even geduld…');
     wood.style.transition = 'transform .4s cubic-bezier(.3,1.6,.5,1)';
     wood.style.transform = '';
   }
@@ -211,6 +303,13 @@
   function throwIt(p, dx, vx) {
     busy = true;
     send({ t: 'throw', kind, aim: +p.aim.toFixed(3), power: +p.power.toFixed(3), spin: +p.spin.toFixed(3) });
+    lastThrow[kind] = Date.now();
+    const k = KINDS.find((x) => x.id === kind);
+    if (k.cool) {
+      const b = nav.querySelector('[data-kind="' + kind + '"]');
+      b.style.setProperty('--cool', k.cool + 'ms');
+      b.classList.remove('cooling'); void b.offsetWidth; b.classList.add('cooling');
+    }
     if (navigator.vibrate) navigator.vibrate(18);
     const h = stage.clientHeight;
     wood.style.transition = 'transform .42s cubic-bezier(.15,.6,.35,1), opacity .42s ease-in';
@@ -220,7 +319,7 @@
     glow.classList.remove('flash'); void glow.offsetWidth; glow.classList.add('flash');
     $('#hint').classList.add('gone');
     count++;
-    $('#counter').textContent = count + (count === 1 ? ' stuk' : ' stukken') + ' hout op het vuur gegooid';
+    $('#counter').textContent = 'Je gooide al ' + count + (count === 1 ? ' ding' : ' dingen') + ' op het vuur';
     setTimeout(() => {
       freshWood(true);
       setTimeout(() => { busy = false; }, 220);
@@ -242,6 +341,7 @@
     } catch (e) { setTimeout(connect, 2000); return; }
     ws.onopen = () => {
       retry = 0;
+      if (myName) send({ t: 'name', name: myName });
       clearInterval(pingTimer);
       pingTimer = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 25000);
     };
