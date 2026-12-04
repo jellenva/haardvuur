@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#120904">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Haardvuur – gooi hout</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>">
+<style>
+  :root { --bg: #120904; --panel: #1f1109; --line: #3a2414; --ink: #f6e3cc; --muted: #b99f84; --accent: #ff9a3c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; overscroll-behavior: none;
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  [hidden] { display: none !important; }
+
+  /* code invoeren */
+  #join { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px 16px; }
+  .join-box { width: 100%; max-width: 360px; text-align: center; }
+  .join-box .flame { width: 64px; height: 64px; margin: 0 auto 8px; }
+  .join-box h1 { margin: 0 0 6px; font-size: 26px; }
+  .join-box p { margin: 0 0 22px; color: var(--muted); font-size: 15px; line-height: 1.4; }
+  #joinForm { display: flex; flex-direction: column; gap: 12px; }
+  #codeInput { width: 100%; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--panel); color: #fff;
+    font: inherit; font-size: 30px; font-weight: 700; letter-spacing: .4em; text-align: center; text-transform: uppercase; -webkit-user-select: text; user-select: text; }
+  #codeInput:focus { outline: none; border-color: var(--accent); }
+  .btn { padding: 14px; border: 0; border-radius: 14px; background: var(--accent); color: #2a1305; font: inherit; font-size: 17px; font-weight: 700; }
+  .err { color: #ff8a6a; font-size: 14px; min-height: 18px; margin: 0; }
+
+  /* controller */
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0 10px; font-size: 14px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .status span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #e0a040; transition: background .4s, box-shadow .4s; }
+  .dot.ok { background: #8fdc72; box-shadow: 0 0 8px #8fdc72; }
+  .dot.bad { background: #e05a40; }
+  .room { flex: none; }
+  .room b { color: var(--ink); letter-spacing: .12em; }
+
+  .meter { padding: 4px 0 6px; }
+  .meter-top { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .meter-top b { color: var(--ink); font-weight: 600; }
+  .bar { height: 8px; border-radius: 8px; background: #2a170c; overflow: hidden; }
+  .fill { height: 100%; width: 4%; border-radius: 8px; background: linear-gradient(90deg, #8a2a0a, #ff7a1a 60%, #ffd27a); transition: width 1s ease; }
+
+  #stage { position: relative; flex: 1; margin: 10px 0; border-radius: 26px; overflow: hidden; touch-action: none;
+    background: linear-gradient(180deg, #24120a 0%, #170b05 55%, #120904 100%); border: 1px solid #2a170c; }
+  .glow { position: absolute; left: -30%; right: -30%; top: -38%; height: 75%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255,160,70,.85), rgba(255,90,20,.32) 55%, rgba(255,60,10,0));
+    opacity: .5; transition: opacity 1.2s ease; }
+  .glow.flash { animation: flash .9s ease-out; }
+  @keyframes flash { 0% { filter: brightness(1.9); } 100% { filter: brightness(1); } }
+  #hint { position: absolute; top: 24%; left: 0; right: 0; text-align: center; color: #e8cfb2; font-size: 16px; font-weight: 600;
+    transition: opacity .6s; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+  #hint svg { display: block; margin: 0 auto 8px; width: 28px; height: 28px; animation: bob 1.5s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(6px); opacity: .5; } 50% { transform: translateY(-6px); opacity: 1; } }
+  #hint.gone { opacity: 0; }
+  #counter { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 13px; color: var(--muted); pointer-events: none; }
+  #wood { position: absolute; left: 50%; bottom: 16%; width: min(78vw, 360px); transform-origin: 50% 60%;
+    margin-left: calc(min(78vw, 360px) / -2); will-change: transform; pointer-events: none; }
+  #wood svg { display: block; width: 100%; height: auto; }
+  #wood.cone { width: min(46vw, 210px); margin-left: calc(min(46vw, 210px) / -2); }
+  .toast { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); background: rgba(30,14,6,.92); border: 1px solid var(--line);
+    padding: 10px 16px; border-radius: 14px; font-size: 14px; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; width: max-content; max-width: 80%; }
+  .toast.show { opacity: 1; }
+
+  nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 2px 0 14px; }
+  nav button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px 9px; border-radius: 16px;
+    border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 13px; }
+  nav button .ico { height: 34px; width: 100%; display: flex; align-items: center; justify-content: center; }
+  nav button .ico svg { height: 100%; width: auto; max-width: 86%; }
+  nav button.on { border-color: var(--accent); background: #2c170b; box-shadow: 0 0 0 3px rgba(255,154,60,.18); }
+</style>
+</head>
+<body>
+
+<section id="join" hidden>
+  <div class="join-box">
+    <svg class="flame" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="fl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff5a12"/><stop offset=".6" stop-color="#ffa53a"/><stop offset="1" stop-color="#ffe08a"/></linearGradient></defs><path d="M32 4c4 10 14 16 14 30a14 14 0 0 1-28 0c0-8 5-12 7-18 2 5 5 7 7 7-2-7-2-13 0-19z" fill="url(#fl)"/></svg>
+    <h1>Haardvuur</h1>
+    <p>Typ de code van 4 letters die op de tv naast de haard staat.</p>
+    <form id="joinForm" autocomplete="off">
+      <input id="codeInput" maxlength="4" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" aria-label="Code van de tv">
+      <p class="err" id="joinErr"></p>
+      <button class="btn" type="submit">Verbinden</button>
+    </form>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <header>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Verbinden…</span></div>
+    <div class="room">Code <b id="roomCode"></b></div>
+  </header>
+  <div class="meter">
+    <div class="meter-top"><span>Vuur</span><b id="meterText">–</b></div>
+    <div class="bar"><div class="fill" id="meterFill"></div></div>
+  </div>
+  <div id="stage">
+    <div class="glow" id="glow"></div>
+    <div id="hint">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#ffb46a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V5M5 11l7-7 7 7"/></svg>
+      Swipe omhoog om het op het vuur te gooien
+    </div>
+    <div id="wood"></div>
+    <div class="toast" id="toast"></div>
+    <div id="counter"></div>
+  </div>
+  <nav id="kinds"></nav>
+</main>
+
+<script src="/phone.js"></script>
+</body>
+</html>
