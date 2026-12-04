@@ -41,8 +41,8 @@ Open daarna op de tv `http://<ip-van-je-mac>:8787` en scan de QR-code met je tel
 ## Online (Cloudflare, gratis plan)
 
 Deze repo is gekoppeld aan Cloudflare Workers. Elke nieuwe commit op `main` wordt
-automatisch online gezet (deploy-commando: `npx wrangler deploy`). De naam van de
-Worker in Cloudflare moet `haardvuur` blijven, gelijk aan `name` in `wrangler.jsonc`.
+automatisch online gezet (deploy-commando: `npx wrangler deploy`). De Worker heet
+`harveysfireplace` in Cloudflare; dat moet gelijk blijven aan `name` in `wrangler.jsonc`.
 
 Op deze Mac staat geen git. Wijzigingen gaan naar GitHub via de GitHub-API, met de
 bestaande `gh`-login:

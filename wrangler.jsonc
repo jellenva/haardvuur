@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "haardvuur",
+  // Moet gelijk zijn aan de naam van de Worker in het Cloudflare-dashboard.
+  "name": "harveysfireplace",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
   "assets": {
