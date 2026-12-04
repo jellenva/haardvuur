@@ -4,6 +4,8 @@
   "name": "harveysfireplace",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-01",
+  // Bereikbaar op harveysfireplace.<subdomein>.workers.dev
+  "workers_dev": true,
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
