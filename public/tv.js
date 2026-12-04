@@ -9,8 +9,11 @@
   const params = new URLSearchParams(location.search);
 
   // Iemand opent de tv-pagina op een telefoon? Dan naar het code-invoerscherm.
-  if (!params.has('tv') && window.matchMedia && matchMedia('(pointer: coarse)').matches &&
-      Math.min(screen.width, screen.height) < 600) {
+  // Enkel op basis van de user agent: smart-tv's melden soms een klein scherm of een "grove" aanwijzer.
+  const ua = navigator.userAgent || '';
+  const isTV = /SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AFT|CrKey|GoogleTV|Android TV|AppleTV|\bTV\b/i.test(ua);
+  const isPhone = /iPhone|iPod|Android.+Mobile|Windows Phone/i.test(ua);
+  if (!params.has('tv') && isPhone && !isTV) {
     location.replace('/join');
     return;
   }

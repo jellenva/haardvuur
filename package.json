@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0",
     "wrangler": "^4.171.0"
   }
 }
