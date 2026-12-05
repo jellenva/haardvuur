@@ -79,7 +79,7 @@ void main() {
   c = pow(c, vec3(1.0 / 2.2));
   // vignet en filmkorrel
   vec2 v = vUv - 0.5; v.x *= uAspect * 0.8;
-  c *= 1.0 - smoothstep(0.35, 0.95, length(v)) * 0.55;
+  c *= 1.0 - smoothstep(0.4, 1.0, length(v)) * 0.4;
   float g = texture2D(tNoise, vUv * vec2(uAspect, 1.0) * 3.0 + vec2(fract(uTime * 7.31), fract(uTime * 3.17))).r - 0.5;
   c += g * uGrain;
   gl_FragColor = vec4(c, 1.0);

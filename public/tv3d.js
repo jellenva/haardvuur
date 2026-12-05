@@ -55,7 +55,8 @@ const NOISE = noiseTexture();
 shared.noise.value = NOISE;
 const post = new Post(renderer, NOISE);
 
-scene.add(new THREE.HemisphereLight(0x3a2a20, 0x070403, 0.32));
+// omgevingslicht: vooral het vuurlicht dat van de vloer en de kamer terugkaatst (warm van onderen); flakkert mee met het vuur
+const bounce = new THREE.HemisphereLight(0x4e3c30, 0x6a3a1c, 0.9); scene.add(bounce);
 const fireA = new THREE.PointLight(0xff7428, 0, 0, 2); fireA.position.set(-0.12, 0.42, -0.16); scene.add(fireA);
 const fireB = new THREE.PointLight(0xff8a38, 0, 0, 2); fireB.position.set(0.14, 0.5, -0.12); scene.add(fireB);
 // spotlicht uit de haard naar de kamer: werpt de flakkerende schaduwen van rooster en hout op de vloer
@@ -81,7 +82,7 @@ function buildEnvironment() {
   const glow2 = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.4, 0.15), side: THREE.DoubleSide }));
   glow2.position.set(0, -1.6, 0); glow2.rotation.x = -Math.PI / 2; env.add(glow2);
   scene.environment = pm.fromScene(env, 0.04).texture;
-  scene.environmentIntensity = 0.35;
+  scene.environmentIntensity = 0.5;
   pm.dispose();
 }
 
@@ -89,9 +90,9 @@ function applyTier() {
   const t = TIERS[tierName];
   post.u.uFxaa.value = t.fxaa ? 1 : 0;
   renderer.toneMapping = t.post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.2;
+  renderer.toneMappingExposure = 1.35;
   fxShared.gain.value = t.post ? 0.7 : 0.5;
-  post.u.uExposure.value = 1.35;
+  post.u.uExposure.value = 1.5;
   renderer.shadowMap.enabled = t.shadows;
   renderer.shadowMap.autoUpdate = false;
   fireSpot.castShadow = t.shadows;
@@ -948,7 +949,8 @@ function render() {
   fireA.color.copy(FIRE_COL_A).lerp(flashColor, fk);
   fireA.position.x = -0.12 + Math.sin(time * 3.1) * 0.03; fireB.position.x = 0.14 + Math.sin(time * 2.7 + 2) * 0.03;
   // de spot neemt ook het werk van de vroegere vullamp over (de kamer en de vloer)
-  fireSpot.intensity = 3.6 * L1 * (0.85 + 0.15 * Math.sin(time * 9.1 + 0.5)) + flash * 9;
+  fireSpot.intensity = 4.1 * L1 * (0.85 + 0.15 * Math.sin(time * 9.1 + 0.5)) + flash * 9;
+  bounce.intensity = 0.45 + 1.5 * L1 * (0.93 + 0.07 * Math.sin(time * 7.3 + 1.2)) + flash * 1.5;
   fireSpot.color.copy(FIRE_COL_S).lerp(flashColor, fk);
   fireSpot.position.x = Math.sin(time * 2.3) * 0.04; fireSpot.position.y = 0.42 + Math.sin(time * 3.7) * 0.02;
   if (flash < 0.05) flashColor.setHex(0xffc080);

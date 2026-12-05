@@ -20,7 +20,7 @@ Op de telefoon kies je in zes tabbladen:
   die hou je boven het vuur en haal je eruit met **Haal eruit!** op je gsm. De tv zegt hoe goed het gelukt is.
 
 Met **Blazen** blaas je in de microfoon van je gsm: het vuur laait op en er waait een vonkenregen uit het gloeibed
-(werkt enkel via de https-link). Het geluid is enkel het geknetter van het hout, zonder constant geruis.
+(werkt enkel via de https-link). Het geluid is enkel het geknetter van het hout (in stereo, met wat galm van de stenen haard), zonder constant geruis.
 Je naam verschijnt op de tv.
 
 De tv toont een 3D-haard (WebGL2 met Three.js) met gloed, hittetrilling, schaduwen en roet.
