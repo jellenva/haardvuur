@@ -23,6 +23,8 @@ void main() {
   if (vWorldY > uCeil) discard;   // vlammen verdwijnen in de schouw
   vec2 uv = vUv;
   uv.x -= uLean * uv.y * uv.y * 0.45;
+  float halfW = mix(0.92, 0.03, pow(uv.y, 0.7));
+  if (abs(uv.x - 0.5) * 2.0 > halfW + 0.55) discard;   // ver naast de vlam: niets te tekenen
   float t = uTime;
   // vervormde ruis: de vlam krult en scheurt los aan de top
   vec2 q = vec2(uv.x * 0.8 + uSeed, uv.y * 0.6 - t * 0.55);
@@ -30,7 +32,6 @@ void main() {
   vec2 p = vec2(uv.x * 1.5, uv.y * 1.2 - t * 1.35) + w * 0.55 + uSeed;
   float n = texture2D(uNoise, p).b * 0.6 + texture2D(uNoise, p * 2.2 + vec2(0.0, -t * 0.8)).r * 0.4;
   float x = (uv.x - 0.5) * 2.0 + w.x * 0.8 * uv.y;
-  float halfW = mix(0.92, 0.03, pow(uv.y, 0.7));
   float body = 1.0 - smoothstep(halfW * 0.1, halfW, abs(x));
   float base = smoothstep(0.0, 0.14, uv.y);
   float f = body * base * (1.3 - uv.y * 1.2) + (n - 0.5) * 1.55 - uv.y * 0.15;
@@ -115,8 +116,9 @@ void main() {
   if (vClip < 0.0) discard;
   vec2 d = vUv - 0.5;
   float r = length(d) * 2.0;
-  float n = texture2D(uNoise, vUv * 0.7 + vec2(vData.w * 3.0, -uTime * 0.03)).r;
-  float n2 = texture2D(uNoise, vUv * 1.6 + vec2(vData.w * 5.0, -uTime * 0.05)).g;
+  if (r > 1.25) discard;   // hoeken van het vlak overslaan: scheelt veel rekenwerk bij grote rookwolken
+  vec2 nn = texture2D(uNoise, vUv * 0.8 + vec2(vData.w * 3.0, -uTime * 0.03)).rg;   // één opzoeking voor beide ruislagen
+  float n = nn.x, n2 = nn.y;
   float shape = 1.0 - smoothstep(0.25, 1.0, r + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.3);
   float life = vData.y;
   float a = shape * smoothstep(0.0, 0.12, life) * (1.0 - smoothstep(0.55, 1.0, life));
@@ -144,6 +146,7 @@ void main() {
   if (vClip < -0.3) discard;
   vec2 d = vUv - 0.5;
   float r = length(d) * 2.0;
+  if (r > 1.25) discard;
   float n = texture2D(uNoise, vUv * 0.9 + vec2(vData.w * 4.0, -uTime * 0.4)).r;
   float n2 = texture2D(uNoise, vUv * 2.1 + vec2(vData.w * 7.0, -uTime * 0.7)).b;
   float edge = r + (n - 0.5) * 0.8 + (n2 - 0.5) * 0.3;
@@ -156,8 +159,8 @@ void main() {
 }`;
 
 export class Billboards {
-  constructor(scene, noise, max, kind) {
-    this.max = max; this.items = [];
+  constructor(scene, noise, max, kind, maxSize = 9) {
+    this.max = max; this.items = []; this.maxSize = maxSize;
     const base = new THREE.PlaneGeometry(1, 1);
     const g = new THREE.InstancedBufferGeometry();
     g.index = base.index;
@@ -180,21 +183,21 @@ export class Billboards {
   }
   // p: {x,y,z, vx,vy,vz, size, grow, life, dark, seed, drag, lift, ceiling}
   spawn(p) {
-    if (this.items.length >= this.max) this.items.shift();
+    if (this.items.length >= this.max) return;   // vol: liever niets extra dan een wolk die het beeld verstikt
     p.age = 0; p.seed = p.seed ?? Math.random(); p.drag = p.drag ?? 0.4;
     this.items.push(p);
   }
   update(dt, time, glow, wind) {
     this.uniforms.uTime.value = time; this.uniforms.uGlow.value = glow || 0;
-    const it = this.items;
+    const it = this.items, maxSize = this.maxSize;
     for (let i = it.length - 1; i >= 0; i--) {
       const p = it[i]; p.age += dt;
-      if (p.age >= p.life) { it.splice(i, 1); continue; }
+      if (p.age >= p.life) { it[i] = it[it.length - 1]; it.pop(); continue; }
       const k = Math.exp(-p.drag * dt);
       p.vx *= k; p.vz *= k; p.vy = p.vy * k + (p.lift || 0) * dt;
       if (wind && p.z < 0) p.vz -= wind * 0.6 * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      p.size += p.grow * dt;
+      p.size = Math.min(maxSize, p.size + p.grow * dt);
       if (p.ceiling && p.y > p.ceiling) p.age = Math.max(p.age, p.life * 0.9);
     }
     const n = it.length;

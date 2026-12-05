@@ -412,7 +412,7 @@ export const DEFS = {
   sticks:   { label: 'takken',        burn: 1 / 30,  ignite: 0.8, power: 1.5, smoke: 1.5, dark: 0.1,  sparks: 4,   pops: 0.4, ember: 0.08, thud: 0.45 },
   cone:     { label: 'een dennenappel', burn: 1 / 22, ignite: 1.2, power: 0.7, smoke: 0.8, dark: 0.2, sparks: 5,   pops: 1.6, ember: 0.06, thud: 0.35 },
   bat:      { label: 'een baseballbat', burn: 1 / 160, ignite: 3,  power: 1.0, smoke: 1.6, dark: 0.35, sparks: 1.5, pops: 0.3, ember: 0.2, thud: 0.9 },
-  tire:     { label: 'een autoband',  burn: 1 / 200, ignite: 6,   power: 1.3, smoke: 9,   dark: 0.97, sparks: 1,   pops: 0.2, ember: 0.1,  thud: 1.2 },
+  tire:     { label: 'een autoband',  burn: 1 / 200, ignite: 6,   power: 1.3, smoke: 6,   dark: 0.97, sparks: 1,   pops: 0.2, ember: 0.1,  thud: 1.2 },
   can:      { label: 'een benzinekan', burn: 1 / 60, ignite: 0.5, power: 0.6, smoke: 2,   dark: 0.6,  sparks: 3,   pops: 0,   ember: 0,    thud: 0.7 },
   tree:     { label: 'een kerstboom', burn: 1 / 14,  ignite: 0.4, power: 3.2, smoke: 4,   dark: 0.35, sparks: 16,  pops: 3.5, ember: 0.15, thud: 0.8 },
   rocket:   { label: 'een vuurpijl',  burn: 0,       ignite: 99,  power: 0,   smoke: 0.5, dark: 0.3,  sparks: 0,   pops: 0,   ember: 0,    thud: 0.3 },

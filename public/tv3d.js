@@ -19,7 +19,7 @@ const params = new URLSearchParams(location.search);
 const TIERS = {
   low:    { height: 720, post: false, shadows: false, size: 0, samples: 0, fxaa: false },
   medium: { height: 900, post: true, shadows: true, size: 512, samples: 0, fxaa: true },
-  high:   { height: 1080, post: true, shadows: true, size: 1024, samples: 0, fxaa: true },
+  high:   { height: 1080, post: true, shadows: true, size: 512, samples: 0, fxaa: true },
   ultra:  { height: 1440, post: true, shadows: true, size: 1024, samples: 4, fxaa: false },
 };
 const ORDER = ['low', 'medium', 'high', 'ultra'];
@@ -48,7 +48,7 @@ const NOISE = noiseTexture();
 shared.noise.value = NOISE;
 const post = new Post(renderer, NOISE);
 
-scene.add(new THREE.HemisphereLight(0x3a2a20, 0x070403, 0.18));
+scene.add(new THREE.HemisphereLight(0x3a2a20, 0x070403, 0.32));
 const fireA = new THREE.PointLight(0xff7428, 0, 0, 2); fireA.position.set(-0.12, 0.42, -0.16); scene.add(fireA);
 const fireB = new THREE.PointLight(0xff8a38, 0, 0, 2); fireB.position.set(0.14, 0.5, -0.12); scene.add(fireB);
 // spotlicht uit de haard naar de kamer: werpt de flakkerende schaduwen van rooster en hout op de vloer
@@ -56,8 +56,10 @@ const fireSpot = new THREE.SpotLight(0xff8a40, 0, 0, 1.25, 0.9, 2);
 fireSpot.position.set(0, 0.42, -0.22); fireSpot.target.position.set(0, 0.1, 2.0);
 fireSpot.shadow.bias = -0.0015; fireSpot.shadow.normalBias = 0.02; fireSpot.shadow.camera.near = 0.05; fireSpot.shadow.camera.far = 8;
 scene.add(fireSpot, fireSpot.target);
-const fill = new THREE.PointLight(0xff8a40, 0, 0, 2); fill.position.set(0, 1.0, 0.8); scene.add(fill);
-const flashL = new THREE.PointLight(0xffc080, 0, 0, 2); flashL.position.set(0, 0.5, 0.1); scene.add(flashL);
+// Bewust weinig lampen: elke lamp kost rekenwerk voor elke pixel. De flits van een explosie
+// loopt via dezelfde vuurlampen (feller en even van kleur veranderd).
+const FIRE_COL_A = new THREE.Color(0xff7428), FIRE_COL_S = new THREE.Color(0xff8a40);
+const flashColor = new THREE.Color(0xffc080);
 
 let room = null;   // wordt gebouwd zodra de foto-texturen geladen zijn
 setMaxAnisotropy(renderer.capabilities.getMaxAnisotropy());
@@ -84,6 +86,7 @@ function applyTier() {
   fxShared.gain.value = t.post ? 0.7 : 0.5;
   post.u.uExposure.value = 1.35;
   renderer.shadowMap.enabled = t.shadows;
+  renderer.shadowMap.autoUpdate = false;
   fireSpot.castShadow = t.shadows;
   if (t.shadows) { fireSpot.shadow.mapSize.set(t.size, t.size); if (fireSpot.shadow.map) { fireSpot.shadow.map.dispose(); fireSpot.shadow.map = null; } }
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; }); });
@@ -111,8 +114,8 @@ function resize() {
 
 // ---------------------------------------------------------------- effecten
 const flames = new Flames(scene, NOISE, 120);
-const smoke = new Billboards(scene, NOISE, 320, 'smoke');
-const fireballs = new Billboards(scene, NOISE, 90, 'fireball');
+const smoke = new Billboards(scene, NOISE, 170, 'smoke', 0.85);
+const fireballs = new Billboards(scene, NOISE, 50, 'fireball', 1.4);
 const sparks = new Sparks(scene, 1500);
 sparks.uniforms.uScale = sparksScale;
 const debris = new Debris(scene, 160);
@@ -122,7 +125,7 @@ const audio = createAudio();
 // ---------------------------------------------------------------- toestand
 const items = [], flying = [], rockets = [], fuelFires = [];
 let time = 0, intensity = 0.6, embers = 0.6, flash = 0, lightSmooth = 0.6, Lf = 0.6, fireLevel = 0.6;
-let shakeT = 0, shakeAmp = 0, Q = 1, quality = 1, born = 0, nextPop = 0, wind = 0, haze = 0;
+let shakeT = 0, shakeAmp = 0, Q = 1, quality = 1, born = 0, nextPop = 0, wind = 0, haze = 0, frameNo = 0;
 let shock = null;
 
 const halfH = (it) => it.h * it.sy / 2;
@@ -277,27 +280,29 @@ function explode(it, scale = 1) {
   flash += 2.2 * scale; shake(0.8 * scale, 0.035 * scale);
   screenFlash(Math.min(1, 0.8 * scale), big ? 'radial-gradient(circle at 50% 55%, rgba(255,255,240,1), rgba(255,200,120,0.85) 40%, rgba(255,120,30,0.5))' : null);
   startShock(x, y + 0.1, z, 0.025 * scale);
-  for (let i = 0; i < 16 * scale; i++) {
+  for (let i = 0; i < 10 * scale; i++) {
     fireballs.spawn({ x: x + rand(-0.08, 0.08), y: y + rand(0, 0.1), z: z + rand(-0.04, 0.1),
       vx: rand(-0.7, 0.7) * scale, vy: rand(0.4, 1.9) * scale, vz: rand(0, 1.0) * scale, lift: 0.7,
       size: rand(0.2, 0.32) * scale, grow: rand(1.0, 1.8) * scale, life: rand(0.7, 1.25), dark: 1, drag: 2.2 });
   }
-  for (let i = 0; i < 240 * Q * scale; i++) {
+  for (let i = 0; i < 170 * Q * scale; i++) {
     sparks.spawn({ x, y: y + 0.05, z, vx: rand(-2.6, 2.6) * scale, vy: rand(0.5, 4.2), vz: rand(-0.4, 2.8) * scale,
       g: -6.5, life: rand(0.8, 2.4), size: rand(0.008, 0.022), floor: 0.005, bright: 2.6 });
   }
-  for (let i = 0; i < 26 * scale; i++) {
+  for (let i = 0; i < 16 * scale; i++) {
     debris.spawn({ x: x + rand(-0.05, 0.05), y: y + 0.05, z, vx: rand(-2.2, 2.2) * scale, vy: rand(1, 3.6) * Math.sqrt(scale), vz: rand(0.2, 2.6) * scale,
       size: [rand(0.006, 0.02), rand(0.005, 0.014), rand(0.006, 0.02)], color: Math.random() < 0.5 ? 0x1a1410 : 0x3a2a1c, glow: rand(1.5, 4), cool: rand(2, 6), life: rand(8, 16) });
   }
-  for (let i = 0; i < 30 * scale; i++) {
+  // minder, maar dichtere rookwolken; de kamer vult zich vooral via de (goedkope) mist
+  const puffs = Math.round(13 * Math.sqrt(scale));
+  for (let i = 0; i < puffs; i++) {
     const out = i % 3 === 0 || big;
     smoke.spawn({ x: x + rand(-0.18, 0.18) * scale, y: y + rand(0.1, 0.45), z: out ? rand(0.02, 0.3) * scale : z + rand(-0.05, 0.05),
-      vx: rand(-0.15, 0.15) * scale, vy: rand(0.15, 0.55), vz: out ? rand(0.05, 0.3) : rand(-0.06, 0.02), lift: 0.08,
-      size: rand(0.25, 0.45) * Math.sqrt(scale), grow: rand(0.25, 0.5), life: rand(3, 5.5) * (big ? 1.25 : 1), dark: rand(0.82, 0.98), ceiling: out ? 3 : L.ceiling + 0.25, drag: 0.5 });
+      vx: rand(-0.15, 0.15) * scale, vy: rand(0.15, 0.5), vz: out ? rand(0.05, 0.25) : rand(-0.06, 0.02), lift: 0.08,
+      size: rand(0.25, 0.4), grow: rand(0.2, 0.35), life: rand(2.6, 4.5), dark: rand(0.85, 0.98), ceiling: out ? 3 : L.ceiling + 0.25, drag: 0.5 });
   }
   shared.soot.value = Math.min(0.75, shared.soot.value + 0.12 * scale);
-  haze += 0.4 * scale;
+  haze += 0.65 * scale;
   for (const o of items) {
     const d = Math.hypot(o.x - x, o.z - z), k = Math.max(0, 1 - d / (0.65 * scale));
     if (k <= 0) continue;
@@ -320,7 +325,7 @@ function douse(type, it) {
   }
   embers *= water ? 0.25 : 0.5;
   fuelFires.length = 0;
-  for (let i = 0; i < (water ? 32 : 36); i++) {
+  for (let i = 0; i < (water ? 20 : 22); i++) {
     const out = Math.random() < (water ? 0.12 : 0.25);
     smoke.spawn({ x: x + rand(-0.3, 0.3), y: y + rand(-0.05, 0.2), z: out ? rand(0.02, 0.3) : z + rand(-0.08, 0.08),
       vx: rand(-0.3, 0.3) * (water ? 0.6 : 1.4), vy: water ? rand(0.35, 0.8) : rand(0.08, 0.35), vz: out ? rand(0.05, 0.25) : rand(-0.05, 0.05),
@@ -365,7 +370,7 @@ function updateRockets(dt) {
     if (r.y > 0.82) {
       rockets.splice(i, 1); scene.remove(r.obj);
       audio.bang(); flash += 0.9; shake(0.3, 0.012);
-      flashL.color.setRGB(r.color[0], r.color[1], r.color[2]);
+      flashColor.setRGB(r.color[0], r.color[1], r.color[2]);
       const [cr, cg, cb] = r.color.map((v) => Math.round(v * 255));
       screenFlash(0.35, `radial-gradient(circle at 50% 42%, rgba(${cr},${cg},${cb},0.8), rgba(${cr},${cg},${cb},0.15) 40%, rgba(0,0,0,0) 70%)`);
       const c2 = ROCKET_COLORS[Math.floor(Math.random() * ROCKET_COLORS.length)];
@@ -674,13 +679,18 @@ function drawFlames() {
 function render() {
   const L1 = clamp(Lf, 0, 1.4);
   const fl1 = 0.85 + 0.15 * Math.sin(time * 11.3), fl2 = 0.85 + 0.15 * Math.sin(time * 13.7 + 1);
-  fireA.intensity = 1.5 * L1 * fl1; fireB.intensity = 1.3 * L1 * fl2;
+  const fk = Math.min(1, flash * 0.6);
+  fireA.intensity = 1.5 * L1 * fl1 + flash * 4; fireB.intensity = 1.3 * L1 * fl2 + flash * 2;
+  fireA.color.copy(FIRE_COL_A).lerp(flashColor, fk);
   fireA.position.x = -0.12 + Math.sin(time * 3.1) * 0.03; fireB.position.x = 0.14 + Math.sin(time * 2.7 + 2) * 0.03;
-  fireSpot.intensity = 3.2 * L1 * (0.85 + 0.15 * Math.sin(time * 9.1 + 0.5));
+  // de spot neemt ook het werk van de vroegere vullamp over (de kamer en de vloer)
+  fireSpot.intensity = 3.6 * L1 * (0.85 + 0.15 * Math.sin(time * 9.1 + 0.5)) + flash * 9;
+  fireSpot.color.copy(FIRE_COL_S).lerp(flashColor, fk);
   fireSpot.position.x = Math.sin(time * 2.3) * 0.04; fireSpot.position.y = 0.42 + Math.sin(time * 3.7) * 0.02;
-  fill.intensity = 0.55 * L1;
-  flashL.intensity = flash * 6;
-  if (flash < 0.05) flashL.color.setHex(0xffc080);
+  if (flash < 0.05) flashColor.setHex(0xffc080);
+  // schaduwen om het andere beeldje bijwerken (scheelt een volledige extra tekenbeurt)
+  frameNo++;
+  if (renderer.shadowMap.enabled && (frameNo % 2 === 0 || flash > 0.3)) renderer.shadowMap.needsUpdate = true;
   drawFlames();
 
   const sh = shakeT > 0 ? shakeAmp : 0;
@@ -838,12 +848,32 @@ keepAwake();
 const photosDone = loadPhotos('/tex/', (p) => { loadingEl.textContent = 'De haard wordt aangestoken… ' + Math.round(p * 100) + '%'; });
 Promise.race([photosDone, new Promise((r) => setTimeout(r, 20000))]).then(start);
 
+// Alle shaders vooraf laten compileren terwijl de laadmelding nog op het scherm staat.
+// Anders compileert de tv ze pas bij het eerste gebruik (bv. de eerste explosie), en dat hapert.
+function warmUp() {
+  const tmp = new THREE.Group();
+  Object.keys(DEFS).forEach((k, i) => {
+    const b = buildItem(k);
+    b.obj.position.set(-0.4 + (i % 8) * 0.11, 0.25 + Math.floor(i / 8) * 0.12, -0.2);
+    b.obj.scale.setScalar(0.3);
+    tmp.add(b.obj);
+  });
+  scene.add(tmp);
+  fireballs.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: 0.01, grow: 0, life: 0.2, dark: 0 });
+  debris.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: [0.001, 0.001, 0.001], color: 0, glow: 0, life: 0.2 });
+  fireballs.update(0.01, 0); debris.update(0.01, floorAt);
+  renderer.compile(scene, camera);
+  renderer.shadowMap.needsUpdate = true;
+  if (TIERS[tierName].post) post.render(scene, camera); else renderer.render(scene, camera);
+  scene.remove(tmp);
+}
+
 function start() {
   room = buildRoom(scene);
-  const candleL = new THREE.PointLight(0xffb060, 0.05, 0, 2); candleL.position.set(-0.84, 1.82, 0.05); scene.add(candleL);
   initItemTextures();
   buildEnvironment();
   applyTier();
+  warmUp();
   for (const [kind, x, z, fuel] of [['oak', -0.13, -0.2, 0.8], ['beech', 0.14, -0.17, 0.7], ['birch', 0.0, -0.12, 0.9]]) {
     const it = newItem(kind);
     it.x = x; it.z = z; it.fuel = fuel; it.heat = 1; it.y = 0;
@@ -860,7 +890,10 @@ function start() {
 // meten: hoe lang duurt een beeldje? Te traag → lagere kwaliteit
 const dbg = params.has('debug') ? Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;bottom:8px;font:12px monospace;color:#9f9;background:rgba(0,0,0,.6);padding:4px 6px;z-index:99' }) : null;
 if (dbg) document.body.appendChild(dbg);
-let last = performance.now(), workAvg = 8, frameAvg = 16, qTimer = 0, slowFor = 0, warm = 0;
+// Geen sprongen meer naar een lager kwaliteitsniveau (dat compileert alle shaders opnieuw en blijft
+// daarna laag). In de plaats: de resolutie zakt tijdelijk een beetje als het traag gaat, en klimt
+// vanzelf terug zodra het weer vlot loopt. Doel: minstens ~30 beelden per seconde.
+let last = performance.now(), workAvg = 8, frameAvg = 16, qTimer = 0, warm = 0, fastFor = 0;
 function frame(now) {
   const ms = now - last; last = now;
   const dt = Math.min(0.05, ms / 1000);
@@ -868,16 +901,17 @@ function frame(now) {
   update(dt);
   render();
   workAvg = workAvg * 0.95 + (performance.now() - t0) * 0.05;
-  frameAvg = frameAvg * 0.95 + Math.min(100, ms) * 0.05;
+  frameAvg = frameAvg * 0.92 + Math.min(100, ms) * 0.08;
   warm += dt; qTimer += dt;
   if (qTimer > 1) {
     qTimer = 0;
-    if (warm > 5 && !tierLocked && document.visibilityState === 'visible') {
-      slowFor = frameAvg > 30 ? slowFor + 1 : 0;
-      if (slowFor >= 3 && tierName !== 'low') { tierName = ORDER[ORDER.indexOf(tierName) - 1]; slowFor = 0; warm = 0; applyTier(); }
+    if (warm > 4 && !tierLocked && document.visibilityState === 'visible') {
+      if (frameAvg > 36 && quality > 0.65) { quality = Math.max(0.65, Math.round((quality - 0.1) * 100) / 100); resize(); fastFor = 0; }
+      else if (frameAvg < 25) { if (++fastFor >= 4 && quality < 1) { quality = Math.min(1, Math.round((quality + 0.1) * 100) / 100); resize(); fastFor = 0; } }
+      else fastFor = 0;
     }
     if (workAvg > 16 && Q > 0.4) Q *= 0.85; else if (workAvg < 8 && Q < 1) Q = Math.min(1, Q * 1.05);
-    if (dbg) dbg.textContent = `${tierName} · ${(1000 / frameAvg).toFixed(0)} fps · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
+    if (dbg) dbg.textContent = `${tierName} · ${Math.round(quality * 100)}% resolutie · ${(1000 / frameAvg).toFixed(0)} fps · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
   }
   requestAnimationFrame(frame);
 }
