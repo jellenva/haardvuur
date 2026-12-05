@@ -7,7 +7,7 @@ const PHONE_PATH = new RegExp(`^/(${CODE})/?$`);
 
 const KINDS = new Set([
   "log", "oak", "beech", "birch", "pine", "ash", "cherry", "pallet", "sticks", "cone", "bat", "tire", "bag", "plastic", "paint", "asbestos", "tree",
-  "can", "gas", "dynamite", "rocket", "flour", "water",
+  "can", "gas", "dynamite", "rocket", "flour", "water", "roll", "ice", "corn", "gift", "mallow", "sausage",
 ]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
 // Naam van een speler: hoogstens 16 tekens, geen stuurtekens of HTML-haakjes.
@@ -48,7 +48,8 @@ export class Room extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
     // de naam komt daarna via een bericht, niet in de URL
-    server.serializeAttachment(role === "tv" ? { level: 0.5 } : { last: 0, name: "" });
+    // pid: korte id per telefoon, zodat de tv weet wiens stok eruit moet bij 'pull'
+    server.serializeAttachment(role === "tv" ? { level: 0.5 } : { last: 0, name: "", pid: crypto.randomUUID().slice(0, 8) });
 
     // Nieuwe telefoon krijgt meteen de huidige vuurstand
     if (role === "phone") {
@@ -91,7 +92,16 @@ export class Room extends DurableObject {
         power: clamp(msg.power, 0, 1),
         spin: clamp(msg.spin, -1, 1),
         name: att.name || "",
+        pid: att.pid || "",
       };
+      for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, out);
+    } else if (role === "phone" && msg.t === "pull") {
+      // marshmallow of worstje uit het vuur halen
+      const att = ws.deserializeAttachment() || {};
+      const now = Date.now();
+      if (now - (att.lastPull || 0) < 250) return;
+      ws.serializeAttachment({ ...att, lastPull: now });
+      const out = { t: "pull", pid: att.pid || "", name: att.name || "" };
       for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, out);
     } else if (role === "tv" && msg.t === "fire") {
       const level = clamp(msg.level, 0, 1);

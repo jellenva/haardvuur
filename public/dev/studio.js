@@ -51,6 +51,11 @@ function pose(it) {
   else if (k === 'asbestos') { o.rotation.set(0.75, -0.35, 0); }
   else if (k === 'dynamite' || k === 'bat' || k === 'sticks') { o.rotation.set(0.3, -0.45, 0.04); }
   else if (k === 'flour' || k === 'paint' || k === 'can' || k === 'bag') { o.rotation.set(0.2, -0.55, 0); }
+  else if (k === 'roll') { o.rotation.set(0.3, -0.85, 0); }
+  else if (k === 'ice') { o.rotation.set(0.35, -0.6, 0); }
+  else if (k === 'corn') { o.rotation.set(0.3, -0.45, 0.04); }
+  else if (k === 'gift') { o.rotation.set(0.3, -0.55, 0); }
+  else if (k === 'mallow' || k === 'sausage') { o.rotation.set(0.3, -0.3, -0.6); }
   else o.rotation.set(0.25, -0.5, 0);
 }
 
@@ -61,13 +66,16 @@ async function save(name, canvas, quality) {
 }
 
 const KINDS = ['oak', 'beech', 'birch', 'pine', 'ash', 'cherry', 'sticks', 'cone', 'bat', 'pallet', 'tire', 'bag', 'plastic', 'paint',
-  'asbestos', 'tree', 'can', 'gas', 'dynamite', 'rocket', 'flour', 'water'];
+  'asbestos', 'tree', 'can', 'gas', 'dynamite', 'rocket', 'flour', 'water', 'roll', 'ice', 'corn', 'gift', 'mallow', 'sausage'];
+// ?only=roll,ice → enkel die opnieuw renderen
+const ONLY = new URLSearchParams(location.search).get('only');
 const small = document.createElement('canvas'); small.width = 180; small.height = 126;
 
 (async () => {
   await loadPhotos('/tex/');
   initItemTextures();
   for (const kind of KINDS) {
+    if (ONLY && !ONLY.split(',').includes(kind)) continue;
     const it = buildItem(kind);
     pose(it);
     scene.add(it.obj);

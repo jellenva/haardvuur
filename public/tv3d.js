@@ -2,8 +2,8 @@
 import * as THREE from './lib/three/three.module.js';
 import { buildRoom, LAYOUT as L } from './3d/scene.js';
 import { noiseTexture } from './3d/textures.js';
-import { Flames, Billboards, Sparks, Debris, fxShared } from './3d/effects.js';
-import { initItemTextures, buildItem, applyBurn, DEFS } from './3d/items.js';
+import { Flames, Billboards, Sparks, Debris, fxShared, popcornGeometry } from './3d/effects.js';
+import { initItemTextures, buildItem, applyBurn, DEFS, skewerModel } from './3d/items.js';
 import { shared } from './3d/materials.js';
 import { Post } from './3d/post.js';
 import { createAudio } from './3d/audio.js';
@@ -126,12 +126,15 @@ const fireballs = new Billboards(scene, NOISE, 50, 'fireball', 1.4);
 const sparks = new Sparks(scene, 1500);
 sparks.uniforms.uScale = sparksScale;
 const debris = new Debris(scene, 160);
+// popcorn krijgt een zachte eigen gloed: anders is de kant naar de kijker (weg van het vuur) bijna zwart
+const popcorn = new Debris(scene, 120, popcornGeometry(), 0x8a7a66);
 
 const audio = createAudio();
 
 // ---------------------------------------------------------------- toestand
 const items = [], flying = [], rockets = [], fuelFires = [];
 let time = 0, intensity = 0.6, embers = 0.6, flash = 0, lightSmooth = 0.6, Lf = 0.6, fireLevel = 0.6;
+let flameT = 0;   // klok voor de vlammen: loopt sneller als iemand blaast (onrustiger vuur)
 let shakeT = 0, shakeAmp = 0, Q = 1, quality = 1, born = 0, nextPop = 0, wind = 0, haze = 0, frameNo = 0;
 let shock = null;
 
@@ -184,12 +187,14 @@ function newItem(kind) {
 function syncObj(it) { it.obj.position.set(it.x, it.y + (it.oy || 0), it.z); }
 
 // ---------------------------------------------------------------- gooien en landen
-function throwItem(kind, aim, power, spin, name) {
+function throwItem(kind, aim, power, spin, name, pid) {
   if (!room) return;   // nog aan het laden
   if (!DEFS[kind]) kind = 'log';
   aim = clamp(+aim || 0, -1, 1); power = clamp(+power || 0.5, 0, 1); spin = clamp(+spin || 0, -1, 1);
+  if (ROAST[kind]) { startRoast(kind, aim, name, pid); return; }
   if (flying.length > 6) return;
   const it = newItem(kind);
+  it.by = name || '';
   const pl = choosePlacement(it, aim);
   it.x = pl.x; it.y = pl.y; it.z = pl.z;
   it.finalQuat = it.obj.quaternion.clone();
@@ -235,7 +240,11 @@ function land(it) {
   flash += 0.15 + 0.1 * def.power;
   shake(0.25, 0.008 * def.thud);
   audio.thud(def.thud);
-  if (it.kind === 'tree') audio.flare();
+  if (it.kind === 'tree' || it.kind === 'roll' || it.kind === 'gift') audio.flare();
+  if (it.ice) {   // ijs in het vuur: luid gesis en een wolk stoom
+    audio.hiss(2.5); embers *= 0.85;
+    for (let k = 0; k < 6; k++) steam(it.x + rand(-0.1, 0.1), it.y + 0.05, it.z + rand(-0.05, 0.05), rand(0.06, 0.1), -0.55);
+  }
   const burning = items.filter((o) => o.def.burn && !o.fuse && !o.rush);
   if (burning.length > 11) burning.sort((a, b) => a.born - b.born)[0].rush = true;
 }
@@ -363,35 +372,45 @@ function launchRocket(it) {
   rockets.push({ obj: it.obj, x: it.x, y: it.y, z: it.z, vx: rand(-0.25, 0.25), vy: 1.4, t: 0, color: ROCKET_COLORS[Math.floor(Math.random() * ROCKET_COLORS.length)] });
   audio.rocket();
 }
+// De vuurpijl schiet de schouw in en verdwijnt uit beeld. Even later ontploft hij boven in de schouw:
+// een gedempte knal, een gekleurde flits en een regen van gekleurde vonken en roet die naar beneden valt.
+const ROCKET_BURST_T = 1.25;
 function updateRockets(dt) {
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
     r.t += dt;
-    r.vy += 7 * dt;
-    r.x += (r.vx + Math.sin(r.t * 18) * 0.25) * dt; r.y += r.vy * dt;
-    r.obj.position.set(r.x, r.y, r.z);
-    for (let k = perSec(360, dt); k > 0; k--) {
-      sparks.spawn({ x: r.x + rand(-0.01, 0.01), y: r.y - 0.12 - Math.random() * r.vy * dt, z: r.z, vx: rand(-0.3, 0.3), vy: rand(-1.2, -0.3), vz: rand(-0.1, 0.1),
-        g: -2, life: rand(0.3, 0.7), size: rand(0.006, 0.012), color: [1, 0.9, 0.6], bright: 2.4 });
-    }
-    if (r.y > 0.82) {
-      rockets.splice(i, 1); scene.remove(r.obj);
-      audio.bang(); flash += 0.9; shake(0.3, 0.012);
-      flashColor.setRGB(r.color[0], r.color[1], r.color[2]);
-      const [cr, cg, cb] = r.color.map((v) => Math.round(v * 255));
-      screenFlash(0.35, `radial-gradient(circle at 50% 42%, rgba(${cr},${cg},${cb},0.8), rgba(${cr},${cg},${cb},0.15) 40%, rgba(0,0,0,0) 70%)`);
-      const c2 = ROCKET_COLORS[Math.floor(Math.random() * ROCKET_COLORS.length)];
-      for (let k = 0; k < 260 * Q; k++) {
-        const a = rand(0, TAU), el = rand(-1, 1), sp = rand(0.7, 1.7), h = Math.sqrt(1 - el * el);
-        const c = Math.random() < 0.15 ? [1, 0.95, 0.8] : (k % 3 === 0 ? c2 : r.color);
-        sparks.spawn({ x: r.x, y: r.y, z: -0.16, vx: Math.cos(a) * h * sp, vy: el * sp, vz: Math.sin(a) * h * sp * 0.5,
-          g: -1.6, life: rand(1.1, 2.3), size: rand(0.01, 0.02), color: c, floor: L.openBottom + 0.01, ceiling: L.ceiling, bright: 3 });
+    if (!r.gone) {
+      r.vy += 7 * dt;
+      r.x += (r.vx + Math.sin(r.t * 18) * 0.25) * dt; r.y += r.vy * dt;
+      r.obj.position.set(r.x, r.y, r.z);
+      if (r.y < L.ceiling + 0.1) {
+        for (let k = perSec(360, dt); k > 0; k--) {
+          sparks.spawn({ x: r.x + rand(-0.01, 0.01), y: r.y - 0.12 - Math.random() * r.vy * dt, z: r.z, vx: rand(-0.3, 0.3), vy: rand(-1.2, -0.3), vz: rand(-0.1, 0.1),
+            g: -2, life: rand(0.3, 0.7), size: rand(0.006, 0.012), color: [1, 0.9, 0.6], bright: 2.4 });
+        }
+        for (let k = perSec(14, dt); k > 0; k--) smoke.spawn({ x: r.x, y: r.y - 0.1, z: r.z, vx: rand(-0.03, 0.03), vy: rand(0.1, 0.3), vz: 0, lift: 0.1,
+          size: rand(0.04, 0.07), grow: 0.2, life: rand(1.2, 2), dark: 0.25, ceiling: L.ceiling + 0.2, drag: 0.6 });
       }
-      for (let k = 0; k < 5; k++) {
-        smoke.spawn({ x: r.x + rand(-0.1, 0.1), y: r.y, z: -0.16, vx: rand(-0.1, 0.1), vy: rand(0.05, 0.2), vz: 0, lift: 0.05,
-          size: rand(0.15, 0.25), grow: 0.25, life: rand(2, 3), dark: 0.2, ceiling: L.ceiling + 0.2, drag: 0.8 });
-      }
+      if (r.y > L.ceiling + 0.5) { r.gone = true; scene.remove(r.obj); }
     }
+    if (r.t < ROCKET_BURST_T) continue;
+    rockets.splice(i, 1);
+    if (!r.gone) scene.remove(r.obj);
+    audio.rocketBurst(); flash += 0.7; shake(0.3, 0.01);
+    flashColor.setRGB(r.color[0], r.color[1], r.color[2]);
+    const [cr, cg, cb] = r.color.map((v) => Math.round(v * 255));
+    screenFlash(0.3, `radial-gradient(ellipse at 50% 18%, rgba(${cr},${cg},${cb},0.75), rgba(${cr},${cg},${cb},0.12) 45%, rgba(0,0,0,0) 75%)`);
+    const c2 = ROCKET_COLORS[Math.floor(Math.random() * ROCKET_COLORS.length)];
+    const top = L.ceiling - 0.03;
+    for (let k = 0; k < 240 * Q; k++) {
+      const c = Math.random() < 0.15 ? [1, 0.95, 0.8] : (k % 3 === 0 ? c2 : r.color);
+      sparks.spawn({ x: rand(-0.4, 0.4), y: top - rand(0, 0.04), z: rand(-0.3, -0.04), vx: rand(-0.6, 0.6), vy: rand(-1.6, 0.4), vz: rand(-0.15, 0.45),
+        g: -1.4, life: rand(0.9, 2.1), size: rand(0.01, 0.02), color: c, floor: L.openBottom + 0.01, ceiling: L.ceiling, bright: 3 });
+    }
+    for (let k = 0; k < 7; k++) smoke.spawn({ x: rand(-0.3, 0.3), y: top - 0.05, z: rand(-0.28, -0.08), vx: rand(-0.12, 0.12), vy: rand(-0.35, -0.1), vz: rand(0, 0.08), lift: 0.12,
+      size: rand(0.12, 0.2), grow: 0.22, life: rand(2, 3.2), dark: 0.6, ceiling: L.ceiling + 0.2, drag: 1.2 });
+    for (let k = 0; k < 12; k++) debris.spawn({ x: rand(-0.35, 0.35), y: top - 0.02, z: rand(-0.28, -0.06), vx: rand(-0.2, 0.2), vy: rand(-0.6, 0), vz: rand(-0.05, 0.2),
+      size: [rand(0.006, 0.016), 0.003, rand(0.006, 0.016)], color: 0x15110e, glow: 0, cool: 1, life: rand(4, 8) });
   }
 }
 
@@ -459,6 +478,12 @@ function special(it, dt) {
       for (let k = 0; k < 60 * Q; k++) burst(it.x, it.y + 0.06, it.z, 1, 1.4, it.tint.map((v) => Math.min(1, v * 0.7)));
     }
   }
+  if (it.ice) return meltIce(it, dt);
+  if (it.corn && it.kernels > 0 && it.heat > 0.3) {
+    const ramp = Math.min(1, (it.heat - 0.3) * 3);
+    for (let k = perSec((3 + 13 * it.kernels / 70) * ramp, dt); k > 0 && it.kernels > 0; k--) popKernel(it);
+  }
+  if (it.gift) giftSurprise(it, dt);
   if (it.state === 'empty') {
     it.timer += dt;
     if (it.timer > 25) { it.obj.scale.multiplyScalar(1 - dt * 2); if (it.obj.scale.x < 0.05) removeItem(it); }
@@ -467,9 +492,212 @@ function special(it, dt) {
   return false;
 }
 
+// ---------------------------------------------------------------- ijsblok, popcorn en cadeau
+function steam(x, y, z, size, dark = -0.3) {
+  smoke.spawn({ x, y, z, vx: rand(-0.05, 0.05), vy: rand(0.3, 0.6), vz: rand(-0.02, 0.04), lift: 0.15, size, grow: 0.16,
+    life: rand(1.2, 2), dark, ceiling: L.ceiling + 0.3, drag: 0.5 });
+}
+// het ijs smelt (sneller in een heet vuur), sist, stoomt, druppelt en koelt het vuur rondom af
+function meltIce(it, dt) {
+  const hot = clamp(intensity + embers * 0.5 + wind * 0.5, 0.15, 1.5);
+  it.melt = (it.melt ?? 1) - dt * 0.04 * hot;
+  const m = Math.max(0, it.melt), sc = 0.3 + 0.7 * m;
+  it.obj.scale.set(sc * (1 + 0.05 * (1 - m)), sc * 0.95, sc);
+  it.sy = sc;
+  const glowI = (0.18 + 0.4 * clamp(Lf, 0, 1.2)) * (TIERS[tierName].post ? 1.4 : 1);
+  it.iceMats[0].emissiveIntensity = glowI; it.iceMats[1].emissiveIntensity = glowI * 0.8;
+  for (const o of items) {
+    if (o !== it && Math.hypot(o.x - it.x, o.z - it.z) < 0.32) { o.heat = Math.max(0, o.heat - dt * 0.05 * m); o.wet = Math.min(1, o.wet + dt * 0.03 * m); }
+  }
+  embers = Math.max(0, embers - dt * 0.003 * m);
+  const top = it.y + halfH(it), w = it.rx * sc;
+  for (let k = perSec((1 + 3 * hot) * (0.3 + 0.7 * m) * Q, dt); k > 0; k--) steam(it.x + rand(-w, w), top - 0.01, it.z + rand(-0.04, 0.04), rand(0.025, 0.05));
+  for (let k = perSec(5 * hot, dt); k > 0; k--) {
+    sparks.spawn({ x: it.x + rand(-w, w), y: it.y - halfH(it) + 0.01, z: it.z + rand(-0.05, 0.05), vx: 0, vy: -0.1, vz: 0, g: -6,
+      life: 0.3, size: rand(0.005, 0.008), color: [0.6, 0.75, 0.95], bright: 0.7 });
+  }
+  it.sizzleT = (it.sizzleT || 0) - dt;
+  if (it.sizzleT <= 0) { it.sizzleT = rand(0.06, 0.25) / hot; audio.sizzle(0.5 + 0.5 * hot * m); }
+  if (it.melt <= 0.04) {
+    for (let k = 0; k < 6; k++) steam(it.x + rand(-0.05, 0.05), it.y, it.z, rand(0.06, 0.1));
+    audio.hiss(1.2); removeItem(it);
+  }
+  return true;
+}
+// een maïskorrel ploft open en springt eruit, meestal naar voren op de haardplaat
+function popKernel(it) {
+  it.kernels--;
+  const yaw = it.obj.rotation.y, u = rand(-0.09, 0.09), sz = rand(0.011, 0.016);
+  popcorn.spawn({ x: it.x + u * Math.cos(yaw), y: it.y + 0.02, z: it.z - u * Math.sin(yaw), vx: rand(-0.9, 0.9), vy: rand(1.3, 2.7), vz: rand(0.35, 1.7),
+    size: [sz, sz, sz], color: Math.random() < 0.85 ? 0xfff6e2 : 0xf4d898, glow: 1, cool: 1e6, life: rand(14, 24) });
+  audio.popcorn();
+}
+// het papier brandt weg en het cadeau springt open: confetti, steenkool of een vuurwerkfontein
+function giftSurprise(it, dt) {
+  if (it.heat > 0.15) it.wrapT = (it.wrapT || 0) + dt;
+  if (!it.opened && it.wrapT > 3.2) {
+    it.opened = true;
+    it.bow.visible = false;
+    audio.popper(); flash += 0.3;
+    debris.spawn({ x: it.x, y: it.y + 0.08, z: it.z, vx: rand(-0.4, 0.4), vy: 2.4, vz: rand(0.3, 1), size: [0.03, 0.014, 0.03],
+      color: it.mats[1].color.getHex(), glow: 0.3, cool: 2, life: 10 });
+    const by = it.by ? 'Cadeau van ' + it.by : 'Het cadeau';
+    const r = Math.random();
+    if (r < 0.45) {
+      const cols = [[1, 0.2, 0.3], [0.2, 0.8, 1], [1, 0.85, 0.2], [0.4, 1, 0.4], [1, 0.4, 1], [1, 1, 1]];
+      for (let k = 0; k < 200 * Q; k++) {
+        sparks.spawn({ x: it.x + rand(-0.05, 0.05), y: it.y + 0.08, z: it.z, vx: rand(-1.2, 1.2), vy: rand(1.5, 3.5), vz: rand(-0.2, 1.2), g: -2.2,
+          life: rand(1.2, 2.6), size: rand(0.01, 0.018), color: cols[k % cols.length], bright: 1.6, floor: floorAt(it.x, it.z) + 0.005, ceiling: L.ceiling });
+      }
+      for (let k = 0; k < 40; k++) {
+        debris.spawn({ x: it.x, y: it.y + 0.1, z: it.z, vx: rand(-1, 1), vy: rand(1.6, 3), vz: rand(0, 1.4), size: [0.008, 0.0012, 0.008],
+          color: [0xe8323c, 0x2aa8e8, 0xf0d040, 0x50d050, 0xe050e0, 0xffffff][k % 6], glow: 0, life: rand(8, 14) });
+      }
+      toast('', null, by + ': confetti! 🎉');
+    } else if (r < 0.75) {
+      const c = newItem('coal');
+      c.x = clamp(it.x + rand(-0.03, 0.03), -0.4, 0.4); c.z = it.z; c.y = it.y + 0.06; c.vy = 1.2; c.heat = 0.4;
+      scene.add(c.obj); items.push(c); syncObj(c);
+      toast('', null, by + ': er zat steenkool in 🎅');
+    } else {
+      it.fountain = 5;
+      toast('', null, by + ': vuurwerk! 🎆');
+    }
+  }
+  if (it.fountain > 0) {
+    it.fountain -= dt;
+    for (let k = perSec(220 * Q, dt); k > 0; k--) {
+      sparks.spawn({ x: it.x + rand(-0.02, 0.02), y: it.y + halfH(it), z: it.z, vx: rand(-0.35, 0.35), vy: rand(1.6, 3), vz: rand(-0.1, 0.4), g: -3,
+        life: rand(0.6, 1.2), size: rand(0.008, 0.014), color: [1, rand(0.75, 0.95), rand(0.35, 0.6)], bright: 3, floor: floorAt(it.x, it.z) + 0.01, ceiling: L.ceiling });
+    }
+    for (let k = perSec(10, dt); k > 0; k--) audio.crackle(0.3 + Math.random() * 0.2);
+    flash = Math.max(flash, 0.12);
+  }
+}
+
+// ---------------------------------------------------------------- roosteren aan een stok
+// Een stok komt van onder in beeld (iemand vóór de haard houdt hem vast) met de marshmallow of het
+// worstje boven het vuur. Hoe langer, hoe bruiner; te lang en het verkoolt (een marshmallow vat vuur).
+// De telefoon haalt hem eruit met 'pull'; na de maximale tijd gebeurt dat vanzelf.
+const ROAST = {
+  mallow: { rate: 1 / 8, max: 16, fire: 1.2, stops: [[0, 0xffffff], [0.4, 0xf6dfb0], [0.75, 0xe0a050], [1.05, 0xa8622a], [1.4, 0x3a2416], [1.8, 0x120c0a]] },
+  sausage: { rate: 1 / 12, max: 24, fire: 99, stops: [[0, 0xd8968a], [0.5, 0xc47e60], [0.9, 0xa5562f], [1.25, 0x74361a], [1.65, 0x2a1810], [2.1, 0x120c0a]] },
+};
+const skewers = [];
+const roastCol = new THREE.Color(), roastCol2 = new THREE.Color(), tmpF = new THREE.Vector3(), tmpG = new THREE.Vector3();
+function roastColor(stops, v, out) {
+  let i = 0;
+  while (i < stops.length - 2 && v > stops[i + 1][0]) i++;
+  const [a, ca] = stops[i], [b, cb] = stops[i + 1];
+  return out.setHex(ca).lerp(roastCol2.setHex(cb), clamp((v - a) / (b - a), 0, 1));
+}
+function startRoast(kind, aim, name, pid) {
+  if (skewers.length >= 3) return;
+  const used = new Set(skewers.map((k) => k.side));
+  let side = aim < -0.25 ? -1 : aim > 0.25 ? 1 : 0;
+  if (used.has(side)) side = [0, -1, 1].find((k) => !used.has(k));
+  const m = skewerModel(kind, 1.9, 1.5);   // iets groter dan echt, zodat je het op de tv goed ziet
+  m.obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  const tip = new THREE.Vector3(side * 0.17 + rand(-0.02, 0.02), 0.53 + rand(-0.02, 0.03) + (side === 0 ? 0.05 : 0), -0.02 + rand(-0.02, 0.01));
+  const base = new THREE.Vector3(side === 0 ? 0.25 : side * 0.85, -0.05, 1.7);
+  const sk = { kind, cfg: ROAST[kind], name: name || '', pid: pid || '', side, obj: m.obj, food: m.food, mat: m.mat, fs: m.foodScale, tip,
+    dir: base.sub(tip).normalize(), t: 0, out: 0, state: 'in', roast: 0, fire: false, flare: 0, sizzleT: 0.4, dripT: rand(1, 3), ph: rand(0, 6) };
+  scene.add(sk.obj); skewers.push(sk);
+  placeSkewer(sk, 1);
+  audio.unlock(); audio.whoosh(0.3);
+  toast('', null, (sk.name || 'Iemand') + ' roostert ' + DEFS[kind].label + ' boven het vuur');
+}
+// back: 0 = boven het vuur, 1 = helemaal teruggetrokken (buiten beeld)
+function placeSkewer(sk, back) {
+  const bob = sk.state === 'roast' ? 1 : 0.3;
+  tmpF.copy(sk.tip).addScaledVector(sk.dir, back * 1.0);
+  tmpF.x += Math.sin(sk.t * 1.1 + sk.ph) * 0.01 * bob; tmpF.y += Math.sin(sk.t * 1.7 + sk.ph * 2) * 0.008 * bob;
+  sk.obj.position.copy(tmpF);
+  sk.obj.lookAt(tmpG.copy(tmpF).add(sk.dir));
+}
+function roastResult(sk) {
+  const r = sk.roast;
+  if (sk.kind === 'mallow') {
+    if (sk.fire || r >= 1.25) return 'verkoold 🔥';
+    return r < 0.35 ? 'nog helemaal wit' : r < 0.7 ? 'licht getoast' : 'goudbruin, perfect! 😋';
+  }
+  return r < 0.5 ? 'nog rauw 🤢' : r < 0.85 ? 'bijna gaar' : r < 1.35 ? 'perfect gebakken! 🌭' : 'verkoold 😬';
+}
+function pullSkewer(sk) {
+  if (!sk || sk.state === 'out') return;
+  // nog aan het binnenkomen: van op die plek terugtrekken
+  sk.out = sk.state === 'in' ? 0.7 * Math.sqrt(Math.pow(1 - Math.min(1, sk.t / 0.8), 3)) : 0;
+  sk.state = 'out';
+  toast('', null, (sk.name || 'Iemand') + ': ' + DEFS[sk.kind].label.replace(/^een /, '') + ' ' + roastResult(sk));
+}
+function pullFor(pid, name) {
+  pullSkewer(skewers.find((k) => k.state !== 'out' && (pid ? k.pid === pid : (name === undefined || k.name === name))));
+}
+function updateSkewers(dt) {
+  for (let i = skewers.length - 1; i >= 0; i--) {
+    const sk = skewers[i], cfg = sk.cfg;
+    sk.t += dt;
+    if (sk.state === 'in') {
+      const p = Math.min(1, sk.t / 0.8);
+      placeSkewer(sk, Math.pow(1 - p, 3));
+      if (p >= 1) sk.state = 'roast';
+    } else if (sk.state === 'roast') {
+      placeSkewer(sk, 0);
+      sk.food.rotation.z += dt * 0.9;   // af en toe draaien, zoals je dat doet
+      const hot = clamp(0.35 + intensity * 0.5 + embers * 0.2 + wind * 0.4, 0.15, 1.3);
+      sk.roast += dt * cfg.rate * hot * (sk.fire ? 3 : 1);
+      if (!sk.fire && sk.roast > cfg.fire && Math.random() < dt * 0.9) { sk.fire = true; audio.flick(); }
+      if (sk.t > cfg.max + 0.8) pullSkewer(sk);
+    } else {
+      sk.out += dt;
+      const p = Math.min(1, sk.out / 0.7);
+      placeSkewer(sk, p * p);
+      if (p >= 1) { scene.remove(sk.obj); skewers.splice(i, 1); continue; }
+    }
+    // kleur en vorm volgen het roosteren
+    sk.mat.color.copy(roastColor(cfg.stops, sk.roast, roastCol));
+    if (sk.kind === 'mallow') {
+      const puff = 1 + 0.22 * clamp(sk.roast, 0, 1.2) - 0.15 * clamp(sk.roast - 1.3, 0, 1);
+      sk.food.scale.set(puff * sk.fs, puff * sk.fs, (1 + 0.12 * clamp(sk.roast, 0, 1)) * sk.fs);
+      sk.mat.roughness = 0.8 - 0.4 * clamp(sk.roast - 0.5, 0, 1);   // gekarameliseerd suiker glanst
+    } else sk.mat.roughness = 0.38 - 0.14 * clamp(sk.roast, 0, 1);
+    // zacht tegenlicht (anders is de kant naar de kijker zwart, want het vuur staat erachter) + gloed als het brandt
+    sk.mat.emissive.copy(roastCol).multiplyScalar(0.16 + 0.1 * clamp(Lf, 0, 1.2));
+    if (sk.fire) sk.mat.emissive.add(roastCol2.setRGB(0.9, 0.35, 0.06).multiplyScalar(0.5 + 0.3 * Math.sin(time * 20)));
+    else if (sk.roast > 1.4) sk.mat.emissive.add(roastCol2.setRGB(0.6, 0.2, 0.03).multiplyScalar(0.3 * clamp(sk.roast - 1.4, 0, 1)));
+    sk.mat.emissiveIntensity = 1;
+    sk.food.getWorldPosition(tmpF);
+    sk.fx = tmpF.x; sk.fy = tmpF.y; sk.fz = tmpF.z;
+    if (sk.state === 'out') continue;
+    // worstje: sist, en vet druipt in het vuur (steekvlammetje)
+    if (sk.kind === 'sausage' && sk.roast > 0.3) {
+      sk.sizzleT -= dt;
+      if (sk.sizzleT <= 0) { sk.sizzleT = rand(0.12, 0.45); audio.sizzle(0.35 + 0.3 * Math.min(1, sk.roast)); }
+      sk.dripT -= dt;
+      if (sk.dripT <= 0) {
+        sk.dripT = rand(0.8, 2.5);
+        sparks.spawn({ x: sk.fx + rand(-0.03, 0.03), y: sk.fy - 0.015, z: sk.fz, vx: 0, vy: -0.2, vz: 0, g: -6, life: 0.35, size: 0.007, color: [1, 0.85, 0.4], bright: 1.5 });
+        sk.flare = 0.7; sk.flareX = sk.fx; sk.flareZ = sk.fz; sk.flared = false;
+      }
+    }
+    if (sk.flare > 0) {
+      sk.flare -= dt;
+      if (!sk.flared && sk.flare < 0.45) { sk.flared = true; audio.flick(); }
+    }
+    // rookpluimpje als het begint te verbranden
+    if (sk.roast > 0.9) {
+      for (let k = perSec((sk.fire ? 6 : 1.5) * Math.min(2, sk.roast - 0.6), dt); k > 0; k--) {
+        smoke.spawn({ x: sk.fx, y: sk.fy + 0.02, z: sk.fz, vx: rand(-0.02, 0.02), vy: rand(0.12, 0.25), vz: 0, lift: 0.08, size: rand(0.02, 0.04),
+          grow: 0.12, life: rand(1.2, 2), dark: 0.45, ceiling: L.ceiling + 0.2, drag: 0.6 });
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------- update
 function update(dt) {
   time += dt;
+  flameT += dt * (1 + wind * 1.6);
   shared.time.value = time;
   wind *= Math.exp(-dt * 2.5);
   fxShared.wind.value = wind;
@@ -534,7 +762,7 @@ function update(dt) {
       it.sy = 0.4 + 0.6 * it.fuel;
     }
     const gain = TIERS[tierName].post ? 1.8 : 1;
-    const glowAmt = (it.heat * (0.08 + 0.92 * Math.pow(it.char, 1.6)) * (0.6 + 0.4 * clamp(Lf, 0, 1)) * 1.3 + (it.fuel < 0.3 ? (0.3 - it.fuel) * 2 : 0)) * (1 + wind * 1.5) * gain;
+    const glowAmt = (it.heat * (0.08 + 0.92 * Math.pow(it.char, 1.6)) * (0.6 + 0.4 * clamp(Lf, 0, 1)) * 1.3 + (it.fuel < 0.3 ? (0.3 - it.fuel) * 2 : 0)) * (1 + wind * 2.6) * gain;
     applyBurn(it, it.char, glowAmt, it.wet);
   }
 
@@ -550,28 +778,31 @@ function update(dt) {
   flash *= Math.exp(-dt * 3.5);
   haze = Math.max(0, haze - dt * 0.12);
   shared.soot.value = Math.max(0, shared.soot.value - dt * 0.002);
-  const light = intensity * 0.85 + embers * 0.18 + wind * 0.2;
+  const light = intensity * 0.85 + embers * 0.18 + wind * 0.5;
   lightSmooth += (light - lightSmooth) * Math.min(1, dt * 2.5);
   Lf = lightSmooth * (0.9 + 0.06 * Math.sin(time * 8.3) + 0.04 * Math.sin(time * 19.7 + 1.3) + rand(-0.025, 0.025));
   fireLevel = clamp(intensity * 0.9 + embers * 0.12, 0, 1);
 
   settle(dt);
   spawnEffects(dt);
+  blowEffects(dt);
   updateFlying(dt);
   updateRockets(dt);
+  updateSkewers(dt);
 
   smoke.update(dt, time, clamp(Lf, 0, 1.2), wind);
   fireballs.update(dt, time);
   sparks.update(dt, wind);
   debris.update(dt, floorAt);
+  popcorn.update(dt, floorAt);
   const post2 = TIERS[tierName].post ? 1.8 : 1;
-  room.ashMat.emissiveIntensity = (embers * 0.7 + intensity * 0.3) * (1 + wind * 1.6) * post2;
+  room.ashMat.emissiveIntensity = (embers * 0.7 + intensity * 0.3) * (1 + wind * 2.8) * post2;
   fog.density = 0.03 + haze * 0.06;
 
   if (shock) { shock.t += dt; if (shock.t > 0.9) shock = null; }
   shakeT = Math.max(0, shakeT - dt);
   if (shakeT === 0) shakeAmp = 0;
-  audio.update(dt, clamp(intensity + wind * 0.5, 0, 1));
+  audio.update(dt, clamp(intensity + wind * 0.5, 0, 1), wind);
 }
 
 function settle(dt) {
@@ -599,6 +830,21 @@ function settle(dt) {
   }
 }
 
+// blazen: een vonkenregen uit het gloeibed die naar achteren waait, en opdwarrelende as
+function blowEffects(dt) {
+  if (wind < 0.04) return;
+  const w = Math.min(1.2, wind);
+  for (let k = perSec(280 * w * Q, dt); k > 0; k--) {
+    sparks.spawn({ x: rand(-0.36, 0.36), y: L.grateY - 0.06 + rand(0, 0.07), z: rand(-0.24, -0.04),
+      vx: rand(-0.5, 0.5), vy: rand(0.5, 1.9) * (0.5 + w), vz: -rand(0.1, 0.5) * w, g: 0.2, life: rand(0.5, 1.3),
+      size: rand(0.006, 0.014), color: [1, rand(0.5, 0.8), rand(0.15, 0.35)], bright: 2.8, ceiling: L.ceiling });
+  }
+  for (let k = perSec(7 * w * Q, dt); k > 0; k--) {
+    smoke.spawn({ x: rand(-0.3, 0.3), y: L.openBottom + 0.04, z: rand(-0.22, -0.02), vx: rand(-0.15, 0.15), vy: rand(0.25, 0.6), vz: -rand(0.02, 0.12),
+      lift: 0.15, size: rand(0.04, 0.08), grow: 0.2, life: rand(1.2, 2), dark: 0.32, ceiling: L.ceiling + 0.2, drag: 0.8 });
+  }
+}
+
 function spawnEffects(dt) {
   for (const it of items) {
     const def = it.def;
@@ -618,6 +864,13 @@ function spawnEffects(dt) {
         dark: steaming && Math.random() < it.wet ? -0.6 : clamp(def.dark * rand(0.85, 1.1), 0, 1),
         ceiling: spill || !inside ? 3 : L.ceiling + 0.2, drag: 0.3,
       });
+    }
+    // brandend papier: gloeiende snippers die langzaam opstijgen
+    if (def.flakes && it.flame > 0.15) {
+      for (let k = perSec(def.flakes * it.flame * Q, dt); k > 0; k--) {
+        sparks.spawn({ x: it.x + rand(-it.rx, it.rx), y: it.y + halfH(it), z: it.z + rand(-0.03, 0.03), vx: rand(-0.15, 0.15), vy: rand(0.25, 0.7), vz: rand(-0.05, 0.05),
+          g: 0.25, life: rand(1.2, 2.6), size: rand(0.012, 0.022), color: [1, rand(0.45, 0.7), 0.2], bright: 1.4, ceiling: L.ceiling });
+      }
     }
     if (it.flame > 0.05 && Math.random() < (def.sparks * it.flame + wind * 6) * dt * Q) {
       sparks.spawn({ x: it.x + rand(-it.rx, it.rx) * 0.7, y: it.y + halfH(it), z: it.z + rand(-0.03, 0.03),
@@ -640,7 +893,7 @@ function opts(tint, ceil, rot) { optTint.tint = tint || null; optTint.ceil = cei
 
 function drawFlames() {
   flames.begin();
-  const big = (0.8 + 0.3 * Math.min(1.2, intensity)) * (1 + wind * 0.5);
+  const big = (0.8 + 0.3 * Math.min(1.2, intensity)) * (1 + wind * 1.1);
   for (const it of items) {
     const ceil = insideBox(it.x, it.z) ? 1.08 : 9;
     if (it.gas && it.state === 'jet') {
@@ -658,23 +911,27 @@ function drawFlames() {
       const flick = 0.88 + 0.12 * Math.sin(time * 7 + it.seeds[k] * 3);
       // de grote vlammen staan achter/in het hout, zodat de blokken als donkere vormen zichtbaar blijven
       const x = it.x + slot.dx * c, z = it.z - slot.dx * s - 0.015 - (k % 2) * 0.03;
-      flames.add(x, it.y + halfH(it) * 0.1, z, slot.w * (0.85 + 0.3 * f), slot.h * (it.def.flameH || 1) * (0.4 + 0.75 * f) * big * boost * flick, 0.65 + 0.5 * f, it.seeds[k], time, opts(tint, ceil));
+      flames.add(x, it.y + halfH(it) * 0.1, z, slot.w * (0.85 + 0.3 * f), slot.h * (it.def.flameH || 1) * (0.4 + 0.75 * f) * big * boost * flick, 0.65 + 0.5 * f + wind * 0.35, it.seeds[k], flameT, opts(tint, ceil));
     });
     // kleine vlammetjes die vooraan over het hout likken
     for (const [u, sd] of it.lickSeeds) {
       const x = it.x + u * it.rx * 2 * c, z = it.z - u * it.rx * 2 * s + it.rz * 0.9;
-      flames.add(x, it.y - halfH(it) * 0.3, z, 0.06 + 0.03 * f, (0.06 + 0.1 * f) * big * (0.8 + 0.2 * Math.sin(time * 9 + sd)), 0.5 + 0.35 * f, sd, time * 1.3, opts(tint, ceil));
+      flames.add(x, it.y - halfH(it) * 0.3, z, 0.06 + 0.03 * f, (0.06 + 0.1 * f) * big * (0.8 + 0.2 * Math.sin(time * 9 + sd)), 0.5 + 0.35 * f, sd, flameT * 1.3, opts(tint, ceil));
     }
   }
   for (const f of fuelFires) {
     [-0.22, 0, 0.22].forEach((dx, k) => {
-      flames.add(clamp(f.x + dx, -0.4, 0.4), L.grateY - 0.04, f.z + (k - 1) * 0.03, 0.42, (0.95 * f.level + 0.1) * (1 + wind * 0.4), 0.7 + 0.6 * f.level, f.seeds[k], time, opts(f.tint));
+      flames.add(clamp(f.x + dx, -0.4, 0.4), L.grateY - 0.04, f.z + (k - 1) * 0.03, 0.42, (0.95 * f.level + 0.1) * (1 + wind * 0.9), 0.7 + 0.6 * f.level, f.seeds[k], flameT, opts(f.tint));
     });
   }
-  const e = Math.min(1.3, embers + intensity * 0.3 + wind * 0.8);
+  const e = Math.min(1.6, embers + intensity * 0.3 + wind * 1.6);
   if (e > 0.05) {
-    flames.add(-0.15, L.openBottom + 0.02, -0.2, 0.5, 0.12 * e, 0.5 * e + 0.2, 1.7, time, opts());
-    flames.add(0.16, L.openBottom + 0.02, -0.15, 0.5, 0.1 * e, 0.5 * e + 0.2, 4.2, time, opts());
+    flames.add(-0.15, L.openBottom + 0.02, -0.2, 0.5, 0.12 * e, 0.5 * e + 0.2, 1.7, flameT, opts());
+    flames.add(0.16, L.openBottom + 0.02, -0.15, 0.5, 0.1 * e, 0.5 * e + 0.2, 4.2, flameT, opts());
+  }
+  for (const sk of skewers) {
+    if (sk.fire && sk.fx !== undefined) flames.add(sk.fx, sk.fy - 0.012, sk.fz + 0.01, 0.045, 0.11 + 0.02 * Math.sin(time * 9), 0.9, 3.3, flameT * 1.4, opts(null, 9));
+    if (sk.flare > 0 && sk.flare < 0.45) flames.add(sk.flareX, L.grateY + 0.01, sk.flareZ, 0.1, 0.26 * Math.sin(Math.PI * sk.flare / 0.45), 0.9, 5.1, flameT, opts());
   }
   room.candles.forEach((p, i) => {
     const fl = 0.9 + 0.1 * Math.sin(time * (9 + i) + i * 2);
@@ -782,7 +1039,8 @@ function connect() {
   ws.onmessage = (e) => {
     if (e.data === 'pong') return;
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.t === 'throw') { received++; throwItem(m.kind, m.aim, m.power, m.spin, m.name); }
+    if (m.t === 'throw') { received++; throwItem(m.kind, m.aim, m.power, m.spin, m.name, m.pid); }
+    else if (m.t === 'pull') pullFor(m.pid, m.name);
     else if (m.t === 'blow') blow(m.s, m.name);
     else if (m.t === 'status') {
       if (m.phones !== phones) lastPhoneChange = performance.now();
@@ -835,6 +1093,7 @@ window.addEventListener('keydown', (e) => {
   if (kind) { throwItem(kind, rand(-0.6, 0.6), rand(0.4, 0.9), rand(-0.6, 0.6)); e.preventDefault(); return; }
   if (/^[0-9]$/.test(e.key)) throwItem(ALL[(+e.key + 9) % 10], rand(-0.6, 0.6), 0.7, rand(-0.6, 0.6));
   else if (e.key === 'b') blow(0.9, '');
+  else if (e.key === 'p') pullFor();
 });
 window.addEventListener('pointerdown', wake);
 function keepAwake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) { /* niet ondersteund */ } }
@@ -868,7 +1127,8 @@ function warmUp() {
   scene.add(tmp);
   fireballs.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: 0.01, grow: 0, life: 0.2, dark: 0 });
   debris.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: [0.001, 0.001, 0.001], color: 0, glow: 0, life: 0.2 });
-  fireballs.update(0.01, 0); debris.update(0.01, floorAt);
+  popcorn.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: [0.001, 0.001, 0.001], color: 0, glow: 0, life: 0.2 });
+  fireballs.update(0.01, 0); debris.update(0.01, floorAt); popcorn.update(0.01, floorAt);
   renderer.compile(scene, camera);
   renderer.shadowMap.needsUpdate = true;
   if (TIERS[tierName].post) post.render(scene, camera); else renderer.render(scene, camera);
@@ -935,7 +1195,7 @@ function frame(now) {
 }
 
 window.haardvuur = {
-  throwItem, blow,
+  throwItem, blow, pull: (name) => pullFor(null, name),
   setTier(n) { if (TIERS[n]) { tierName = n; applyTier(); } },
   get state() { return { items: items.length, flying: flying.length, received, intensity, embers, fireLevel, Q, tier: tierName, workAvg, frameAvg, phones, names, netOk, room: roomCode, wind }; },
 };

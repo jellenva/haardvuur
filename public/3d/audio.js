@@ -1,10 +1,11 @@
 // Al het geluid wordt in de browser gemaakt (Web Audio), zonder geluidsbestanden.
 // Om vervorming te vermijden: een begrenzer (limiter) op het einde, een plafond op het aantal
 // gelijktijdige geluidjes, en het gewone geknetter als één voorgemaakte lus in plaats van losse tikjes.
+// Er speelt geen constant geruis of gebrul mee: enkel het geknetter van het hout.
 export function createAudio() {
-  let ac = null, master, roar, hiss, bus, noise, brown, crackBed, crackBed2, nextCrackle = 0;
+  let ac = null, master, bus, noise, brown, rocketBuf, crackBed, crackBed2, blowGain, nextCrackle = 0;
   let voices = 0;
-  const MAX_VOICES = 22;
+  const MAX_VOICES = 22, TWO_PI = Math.PI * 2;
   const running = () => !!ac && ac.state === 'running';
 
   function init() {
@@ -28,22 +29,39 @@ export function createAudio() {
     let last = 0;
     for (let i = 0; i < n * 2; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; b[i] = last * 3.5; }
 
+    // blazen: een fladderend vlammengeluid dat enkel klinkt zolang iemand blaast
     const s1 = ac.createBufferSource(); s1.buffer = brown; s1.loop = true;
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520;
-    roar = ac.createGain(); roar.gain.value = 0;
-    s1.connect(lp); lp.connect(roar); roar.connect(master); s1.start();
-    const s2 = ac.createBufferSource(); s2.buffer = noise; s2.loop = true;
-    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.6;
-    hiss = ac.createGain(); hiss.gain.value = 0;
-    s2.connect(bp); bp.connect(hiss); hiss.connect(master); s2.start();
-    bus = ac.createBiquadFilter(); bus.type = 'highpass'; bus.frequency.value = 900; bus.connect(master);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+    const flutter = ac.createGain(); flutter.gain.value = 0.6;
+    const lfo = ac.createOscillator(); lfo.frequency.value = 7.5;
+    const lfoAmt = ac.createGain(); lfoAmt.gain.value = 0.4; lfo.connect(lfoAmt); lfoAmt.connect(flutter.gain);
+    blowGain = ac.createGain(); blowGain.gain.value = 0;
+    s1.connect(lp); lp.connect(flutter); flutter.connect(blowGain); blowGain.connect(master); s1.start(); lfo.start();
+    bus = ac.createBiquadFilter(); bus.type = 'highpass'; bus.frequency.value = 320; bus.connect(master);
 
-    // voorgemaakt geknetter: 7 seconden met ~150 tikjes, in een lus (twee lagen, licht verschoven)
+    // voorgemaakt geknetter: 7 seconden scherpe tikjes en doffere knapjes, in een lus (twee lagen, verschoven)
     const cb = ac.createBuffer(1, sr * 7, sr), c = cb.getChannelData(0);
     for (let k = 0; k < 150; k++) {
       const at = Math.floor(Math.random() * (c.length - sr * 0.05)), len = Math.floor(sr * (0.002 + Math.random() * 0.025));
       const amp = Math.pow(Math.random(), 2.2) * 0.9 + 0.05;
       for (let i = 0; i < len; i++) c[at + i] += (Math.random() * 2 - 1) * amp * Math.exp(-i / (len * 0.25));
+    }
+    for (let k = 0; k < 45; k++) {   // knapjes met wat body: een korte, gedempte toon plus een tikje
+      const at = Math.floor(Math.random() * (c.length - sr * 0.06)), len = Math.floor(sr * (0.012 + Math.random() * 0.03));
+      const fr = 260 + Math.random() * 700, amp = Math.pow(Math.random(), 1.8) * 0.5 + 0.08;
+      for (let i = 0; i < len; i++) {
+        const e = Math.exp(-i / (len * 0.22));
+        c[at + i] += (Math.sin(TWO_PI * fr * i / sr) * 0.8 + (Math.random() * 2 - 1) * (i < sr * 0.002 ? 0.9 : 0.15)) * amp * e;
+      }
+    }
+
+    // vuurpijl: ruw, sputterend gesis van de brandende stuwlading (1,4 s)
+    rocketBuf = ac.createBuffer(1, Math.floor(sr * 1.4), sr);
+    const r = rocketBuf.getChannelData(0);
+    let grain = 0, grainT = 0;
+    for (let i = 0; i < r.length; i++) {
+      if (--grainT <= 0) { grainT = Math.floor(sr * (0.004 + Math.random() * 0.02)); grain = 0.45 + Math.random() * 0.55; }
+      r[i] = (Math.random() * 2 - 1) * grain * (Math.random() < 0.0008 ? 3 : 1);
     }
     const mkBed = (rate, offset) => {
       const src = ac.createBufferSource(); src.buffer = cb; src.loop = true; src.playbackRate.value = rate;
@@ -133,24 +151,64 @@ export function createAudio() {
       crackles(10, 2.2, 0.15, 0.6);
     },
     whistle() { if (running()) { tone({ dur: 0.9, gain: 0.12, f0: 900, f1: 2600 }); noiseBurst({ dur: 0.9, gain: 0.15, type: 'bandpass', f0: 2000, f1: 5000, q: 2 }); } },
-    // vuurpijl die vertrekt: ontsteking, aanzwellend geraas en een fluit die omhoog gaat
+    // vuurpijl die vertrekt: doffe plof, dan een ruw gesis dat steeds doffer en stiller wordt terwijl hij
+    // de schouw in schiet; soms met een fluit. De knal komt apart (rocketBurst), als hij boven ontploft.
     rocket() {
       if (!running()) return;
-      const s = ac.currentTime;
-      noiseBurst({ dur: 0.18, gain: 0.6, type: 'highpass', f0: 1200, prio: true });
-      noiseBurst({ t: 0.05, dur: 1.4, gain: 0.42, type: 'bandpass', f0: 500, f1: 4200, q: 0.8, prio: true });
-      noiseBurst({ t: 0.05, dur: 1.0, gain: 0.26, f0: 900, f1: 250, prio: true });
-      const o = ac.createOscillator(); o.type = 'sine';
-      if (track(o, true)) {
-        o.frequency.setValueAtTime(700, s + 0.1); o.frequency.exponentialRampToValueAtTime(3200, s + 1.3);
-        const lfo = ac.createOscillator(); lfo.frequency.value = 22;
-        const lg = ac.createGain(); lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency);
+      const s = ac.currentTime + 0.01, dur = 1.35;
+      tone({ dur: 0.16, gain: 0.55, f0: 170, f1: 55, prio: true });
+      noiseBurst({ dur: 0.07, gain: 0.5, type: 'highpass', f0: 1800, prio: true });
+      const src = ac.createBufferSource(); src.buffer = rocketBuf;
+      if (track(src, true)) {
+        src.playbackRate.setValueAtTime(1.15, s); src.playbackRate.exponentialRampToValueAtTime(0.7, s + dur);
+        const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 500;
+        const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
+        lp.frequency.setValueAtTime(9000, s); lp.frequency.exponentialRampToValueAtTime(5000, s + 0.25); lp.frequency.exponentialRampToValueAtTime(700, s + dur);
         const g = ac.createGain();
-        g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(0.18, s + 0.25); g.gain.linearRampToValueAtTime(0.14, s + 1.0); g.gain.exponentialRampToValueAtTime(0.0001, s + 1.45);
-        o.connect(g); g.connect(master); o.start(s + 0.1); lfo.start(s + 0.1); o.stop(s + 1.5); lfo.stop(s + 1.5);
+        g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.7, s + 0.03);
+        g.gain.setValueAtTime(0.7, s + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+        src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master); src.start(s); src.stop(s + dur + 0.05);
       }
-      crackles(6, 1.0, 0.08, 0.45);
+      if (Math.random() < 0.5) {   // fluitpijl: schrille toon die even stijgt en dan zakt (wegvliegen)
+        const o = ac.createOscillator(); o.type = 'triangle';
+        if (track(o, true)) {
+          const f0 = 1900 + Math.random() * 500;
+          o.frequency.setValueAtTime(f0, s + 0.05); o.frequency.exponentialRampToValueAtTime(f0 * 1.3, s + 0.35); o.frequency.exponentialRampToValueAtTime(f0 * 0.95, s + dur);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, s + 0.05); g.gain.exponentialRampToValueAtTime(0.09, s + 0.2); g.gain.exponentialRampToValueAtTime(0.0001, s + dur);
+          o.connect(g); g.connect(master); o.start(s + 0.05); o.stop(s + dur + 0.05);
+        }
+      }
     },
+    // de vuurpijl ontploft boven in de schouw: gedempte knal, galm in de schouw, knetterende sterren
+    rocketBurst() {
+      if (!running()) return;
+      tone({ dur: 1.1, gain: 0.75, f0: 95, f1: 32, prio: true });
+      noiseBurst({ dur: 0.9, gain: 0.65, f0: 1300, f1: 140, prio: true });
+      noiseBurst({ dur: 0.06, gain: 0.3, type: 'highpass', f0: 1500, prio: true });
+      noiseBurst({ t: 0.11, dur: 0.6, gain: 0.25, f0: 700, f1: 120, prio: true });
+      for (let i = 0; i < 26; i++) crackle(0.25 + Math.random() * 0.35, 0.15 + Math.pow(Math.random(), 0.8) * 1.6);
+    },
+    // natte dingen op het vuur: sissen in korte, onregelmatige stootjes
+    sizzle(strength = 1) {
+      if (!running()) return;
+      noiseBurst({ dur: 0.12 + Math.random() * 0.35, gain: (0.04 + Math.random() * 0.1) * strength, type: 'highpass', f0: 3000 + Math.random() * 2500, q: 0.5 });
+    },
+    // maïskorrel die openploft
+    popcorn() {
+      if (!running()) return;
+      tone({ dur: 0.05, gain: 0.3, f0: 520 + Math.random() * 300, f1: 200, type: 'triangle' });
+      noiseBurst({ dur: 0.035, gain: 0.35, type: 'bandpass', f0: 1400 + Math.random() * 900, q: 1.2 });
+    },
+    // knalconfetti uit een cadeau
+    popper() {
+      if (!running()) return;
+      noiseBurst({ dur: 0.08, gain: 0.6, type: 'highpass', f0: 1800, prio: true });
+      tone({ dur: 0.12, gain: 0.35, f0: 260, f1: 110, type: 'triangle', prio: true });
+      noiseBurst({ t: 0.05, dur: 0.6, gain: 0.12, type: 'bandpass', f0: 4000, f1: 2500, q: 0.7 });
+    },
+    // kleine steekvlam (marshmallow die vuur vat, vet dat in het vuur druipt)
+    flick() { if (running()) noiseBurst({ dur: 0.5, gain: 0.18, type: 'bandpass', f0: 280, f1: 1100, q: 0.6 }); },
     bang() {
       if (!running()) return;
       tone({ dur: 0.6, gain: 0.55, f0: 120, f1: 40, prio: true });
@@ -168,13 +226,12 @@ export function createAudio() {
     },
     splash() { if (running()) noiseBurst({ dur: 0.8, gain: 0.55, type: 'bandpass', f0: 1200, f1: 400, q: 0.5, prio: true }); },
     wind() { /* het geruis volgt het vuur via update() */ },
-    update(dt, level) {
+    update(dt, level, wind = 0) {
       if (!running()) return;
       const t = ac.currentTime;
-      roar.gain.setTargetAtTime(0.04 + 0.3 * level, t, 0.5);
-      hiss.gain.setTargetAtTime(0.004 + 0.018 * level, t, 0.5);
-      crackBed.gain.setTargetAtTime(0.05 + 0.5 * level, t, 0.6);
-      crackBed2.gain.setTargetAtTime(0.25 * Math.max(0, level - 0.3), t, 0.6);
+      blowGain.gain.setTargetAtTime(0.45 * Math.min(1, wind), t, 0.08);
+      crackBed.gain.setTargetAtTime(0.06 + 0.6 * level, t, 0.6);
+      crackBed2.gain.setTargetAtTime(0.3 * Math.max(0, level - 0.3), t, 0.6);
       // af en toe nog een losse, iets luidere knal voor afwisseling
       const rate = 0.3 + 2.2 * level;
       nextCrackle -= dt;

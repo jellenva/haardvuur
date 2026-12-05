@@ -285,11 +285,23 @@ export class Sparks {
 }
 
 // ---------------------------------------------------------------- brokstukken (hout, scherven, metaal) met zwaartekracht
+// popcorn: een bobbelig bolletje (zelfde vorm voor alle stuks; draaiing geeft afwisseling)
+export function popcornGeometry() {
+  const geo = new THREE.SphereGeometry(1, 14, 10);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.32 * Math.sin(x * 4.1 + 1) * Math.sin(y * 3.7 + 2) * Math.sin(z * 4.6) + 0.18 * Math.sin(x * 9 + y * 7) * Math.cos(z * 8);
+    p.setXYZ(i, x * k, y * k * 0.85, z * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export class Debris {
-  constructor(scene, max = 140) {
+  constructor(scene, max = 140, geo = new THREE.DodecahedronGeometry(1, 0), emissive = 0xff5010) {
     this.max = max; this.items = [];
-    const geo = new THREE.DodecahedronGeometry(1, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive: 0xff5010, emissiveIntensity: 1 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive, emissiveIntensity: 1 });
     // per stuk: kleur via instanceColor, gloed via een eigen attribuut
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;')

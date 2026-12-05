@@ -39,10 +39,124 @@ export function initItemTextures() {
   pg.fillText('EPAL', 128, 150); pg.lineWidth = 6; pg.strokeStyle = 'rgba(30,25,20,0.8)';
   pg.beginPath(); pg.ellipse(128, 128, 104, 56, 0, 0, Math.PI * 2); pg.stroke();
   T.epal = TX.toTexture(pc);
+  extraTextures();
   T.paint.map.repeat.set(1 / 0.24, 1 / 0.32); T.paint.map.offset.set(0.5, 0.5);
   T.paint.normal.repeat.copy(T.paint.map.repeat); T.paint.normal.offset.copy(T.paint.map.offset);
   for (const t of [T.paint.map, T.paint.normal]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return T;
+}
+
+// Texturen voor wc-rol, ijs, maïs, cadeaupapier, marshmallow en worst (getekend op een canvas).
+function canvasTex(w, h, draw, opts) { const c = TX.makeCanvas(w, h); draw(c.getContext('2d'), w, h); return { c, t: TX.toTexture(c, opts) }; }
+function extraTextures() {
+  // wc-papier: gebroken wit met een gewatteerd motiefje (en een normal map voor het reliëf)
+  const tissueH = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const cx = (x + (y % 2) * 0.5) * 16, cy = y * 16;
+      const gr = g.createRadialGradient(cx, cy, 0, cx, cy, 7); gr.addColorStop(0, '#c8c8c8'); gr.addColorStop(1, 'rgba(128,128,128,0)');
+      g.fillStyle = gr; g.fillRect(cx - 8, cy - 8, 16, 16);
+    }
+  }, { srgb: false }).c;
+  T.tissueNor = TX.toTexture(TX.normalFromHeight(tissueH, 3, true), { srgb: false });
+  T.tissue = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '255,255,255' : '200,196,186') + ',' + rand(0.05, 0.2).toFixed(2) + ')'; g.fillRect(rand(0, w), rand(0, h), rand(1, 3), rand(1, 3)); }
+  }).t;
+  // kopse kant van de rol: de lagen papier als fijne ringen
+  T.rollEnd = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#ecebe6'; g.fillRect(0, 0, w, h);
+    for (let r = 50; r < 128; r += rand(1.6, 3.2)) { g.strokeStyle = 'rgba(150,145,135,' + rand(0.15, 0.4).toFixed(2) + ')'; g.lineWidth = rand(0.5, 1.2); g.beginPath(); g.arc(128, 128, r, 0, Math.PI * 2); g.stroke(); }
+  }).t;
+  // ijs: lichtblauw met witte barsten en luchtbelletjes
+  const iceH = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { const gr = g.createRadialGradient(rand(0, w), rand(0, h), 0, rand(0, w), rand(0, h), rand(20, 60)); gr.addColorStop(0, 'rgba(160,160,160,.5)'); gr.addColorStop(1, 'rgba(128,128,128,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+  }, { srgb: false }).c;
+  T.iceNor = TX.toTexture(TX.normalFromHeight(iceH, 4, true), { srgb: false });
+  T.ice = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#9ccbe6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 12; i++) { const gr = g.createRadialGradient(rand(0, w), rand(0, h), 0, rand(0, w), rand(0, h), rand(30, 90)); gr.addColorStop(0, 'rgba(70,140,190,.35)'); gr.addColorStop(1, 'rgba(70,140,190,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    // berijpte randen: elk vlak van de kubus krijgt een witte rand
+    for (const [x0, y0, x1, y1] of [[0, 0, 0, 1], [0, 0, 1, 0], [w, 0, -1, 0], [0, h, 0, -1]]) {
+      const gr = x1 ? g.createLinearGradient(x0, 0, x0 + x1 * 34, 0) : g.createLinearGradient(0, y0, 0, y0 + y1 * 34);
+      gr.addColorStop(0, 'rgba(250,253,255,.95)'); gr.addColorStop(1, 'rgba(250,253,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }
+    for (let i = 0; i < 14; i++) {
+      g.strokeStyle = 'rgba(255,255,255,' + rand(0.25, 0.6).toFixed(2) + ')'; g.lineWidth = rand(0.6, 2);
+      let x = rand(0, w), y = rand(0, h); g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += rand(-40, 40); y += rand(-40, 40); g.lineTo(x, y); }
+      g.stroke();
+    }
+    for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(255,255,255,' + rand(0.2, 0.7).toFixed(2) + ')'; g.beginPath(); g.arc(rand(0, w), rand(0, h), rand(0.5, 2.2), 0, Math.PI * 2); g.fill(); }
+  }).t;
+  // maïskorrels: rijen afgeronde gele korrels (plus reliëf)
+  const kernels = (height) => (g, w, h) => {
+    g.fillStyle = height ? '#303030' : '#a8781a'; g.fillRect(0, 0, w, h);
+    const rows = 14, cols = 26, cw = w / rows, ch = h / cols;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const cx = (r + 0.5) * cw, cy = (c + 0.5 + (r % 2) * 0.5) * ch;
+      const gr = g.createRadialGradient(cx - cw * 0.12, cy - ch * 0.15, 1, cx, cy, Math.max(cw, ch) * 0.55);
+      if (height) { gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#a0a0a0'); gr.addColorStop(1, '#303030'); }
+      else { const v = rand(-12, 12); gr.addColorStop(0, `rgb(${255},${232 + v},${130 + v})`); gr.addColorStop(0.55, `rgb(${240 + v / 2},${186 + v},${40})`); gr.addColorStop(1, '#a8700e'); }
+      g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, cw * 0.49, ch * 0.48, 0, 0, Math.PI * 2); g.fill();
+    }
+  };
+  T.corn = canvasTex(512, 512, kernels(false)).t;
+  T.cornNor = TX.toTexture(TX.normalFromHeight(canvasTex(512, 512, kernels(true), { srgb: false }).c, 5, true), { srgb: false });
+  // cadeaupapier: vier motieven
+  const giftPaper = (bg, fg, motif) => canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.fillStyle = fg; g.strokeStyle = fg;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const cx = (x + 0.5 + (y % 2) * 0.5) * 64, cy = (y + 0.5) * 64;
+      if (motif === 'star') { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 7 : 16; g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } g.fill(); }
+      else if (motif === 'dot') { g.beginPath(); g.arc(cx, cy, 9, 0, Math.PI * 2); g.fill(); }
+      else if (motif === 'flake') { g.lineWidth = 3; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; g.beginPath(); g.moveTo(cx - Math.cos(a) * 14, cy - Math.sin(a) * 14); g.lineTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14); g.stroke(); } }
+    }
+    if (motif === 'stripe') { g.lineWidth = 22; for (let i = -8; i < 16; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64 + 512, 512); g.stroke(); } }
+    for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(255,255,255,' + rand(0.02, 0.08).toFixed(3) + ')'; g.fillRect(rand(0, w), rand(0, h), 2, 2); }
+  }).t;
+  T.gifts = [
+    { map: giftPaper('#b3121b', '#f0c850', 'star'), ribbon: 0xe8c860 },
+    { map: giftPaper('#1d6a3a', '#f4f0e6', 'dot'), ribbon: 0xc81e28 },
+    { map: giftPaper('#1b3f8a', '#e8eef8', 'flake'), ribbon: 0xd8dce4 },
+    { map: giftPaper('#f2e6c8', '#c81e28', 'stripe'), ribbon: 0x1d6a3a },
+  ];
+  // marshmallow: poederig wit; worst: vlekkerig vel
+  T.mallow = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 500; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.6 ? '255,255,255' : '215,210,200') + ',' + rand(0.1, 0.4).toFixed(2) + ')'; g.fillRect(rand(0, w), rand(0, h), rand(1, 3), rand(1, 3)); }
+  }).t;
+  T.skin = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#e8d6cc'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 60; i++) { const gr = g.createRadialGradient(rand(0, w), rand(0, h), 0, rand(0, w), rand(0, h), rand(6, 20)); gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }
+    for (let i = 0; i < 300; i++) { g.fillStyle = 'rgba(150,90,70,' + rand(0.05, 0.2).toFixed(2) + ')'; g.fillRect(rand(0, w), rand(0, h), rand(1, 2), rand(1, 2)); }
+  }).t;
+}
+
+// Een stok met een marshmallow of worstje aan de punt. De stok ligt langs +Z, de punt op z = 0.
+export function skewerModel(kind, len = 1.9, foodScale = 1) {
+  const g = new THREE.Group();
+  const stickM = new THREE.MeshStandardMaterial({ map: T.split.map, color: 0x9a7a58, roughness: 0.85 });
+  const stickGeo = new THREE.CylinderGeometry(0.0042, 0.0062, len, 8); stickGeo.rotateX(Math.PI / 2); stickGeo.translate(0, 0, len / 2 - 0.012);
+  g.add(new THREE.Mesh(stickGeo, stickM));
+  const tipGeo = new THREE.ConeGeometry(0.0042, 0.022, 8); tipGeo.rotateX(-Math.PI / 2);
+  const tip = new THREE.Mesh(tipGeo, new THREE.MeshStandardMaterial({ color: 0x2a1c12, roughness: 0.9 })); tip.position.z = -0.022; g.add(tip);
+  let food, mat;
+  if (kind === 'mallow') {
+    mat = new THREE.MeshStandardMaterial({ map: T.mallow, color: 0xffffff, roughness: 0.8, emissive: 0xff5a10, emissiveIntensity: 0 });
+    const prof = [[0, -0.018], [0.016, -0.018], [0.021, -0.015], [0.023, -0.009], [0.023, 0.009], [0.021, 0.015], [0.016, 0.018], [0, 0.018]].map(([x, y]) => new THREE.Vector2(x, y));
+    const geo = new THREE.LatheGeometry(prof, 22); wobble(geo, 0.05, rand(0, 9)); geo.rotateX(Math.PI / 2);
+    food = new THREE.Mesh(geo, mat); food.position.z = 0.026 * foodScale;
+  } else {
+    mat = new THREE.MeshStandardMaterial({ map: T.skin, color: 0xd8968a, roughness: 0.38, emissive: 0xff5a10, emissiveIntensity: 0 });
+    const geo = new THREE.CapsuleGeometry(0.0155, 0.1, 6, 16); wobble(geo, 0.03, rand(0, 9)); geo.rotateX(Math.PI / 2);
+    food = new THREE.Mesh(geo, mat); food.position.z = 0.07 * foodScale; food.rotation.z = rand(0, 6);
+  }
+  food.scale.setScalar(foodScale);
+  g.add(food);
+  return { obj: g, food, mat, foodScale };
 }
 
 // Organische vervorming zonder naden (zelfde verschuiving voor punten op dezelfde plek).
@@ -367,6 +481,102 @@ const BUILDERS = {
     return { obj: wrap, rx: 0.09, rz: 0.06, h: 0.11, mats: [body], fuse: 1.2, gas: true, flames: [],
       orient: (o) => o.rotation.set(0, rand(-0.6, 0.6), 0) };
   },
+  // wc-rol: zacht papier rond een kartonnen kokertje, op zijn kant
+  roll() {
+    const inner = new THREE.Group();
+    const paper = burnMaterial({ map: T.tissue, normalMap: T.tissueNor, roughness: 0.95, emissiveMap: T.cracksFine });
+    const ends = burnMaterial({ map: T.rollEnd, roughness: 0.95, emissiveMap: T.cracksFine });
+    const card = burnMaterial({ color: 0xa8865c, roughness: 0.9, side: THREE.DoubleSide, emissiveMap: T.cracksFine });
+    const R = 0.058, r = 0.021, H = 0.104;
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 36, 1, true), paper); inner.add(outer);
+    for (const sgn of [1, -1]) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r, R, 36, 2), ends);
+      ring.rotation.x = -sgn * Math.PI / 2; ring.position.y = sgn * H / 2; inner.add(ring);
+    }
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(r, r, H * 1.002, 24, 1, true), card); inner.add(core);
+    // het losse velletje dat vooraan naar beneden hangt (lokale -X wordt straks 'omlaag')
+    const flapGeo = new THREE.PlaneGeometry(0.05, H * 0.97, 4, 8); flapGeo.translate(-0.025, 0, 0);
+    const fp = flapGeo.attributes.position;
+    for (let i = 0; i < fp.count; i++) fp.setZ(i, 0.0025 * Math.sin(fp.getY(i) * 70) - 0.06 * fp.getX(i) * fp.getX(i));
+    flapGeo.computeVertexNormals();
+    const flapM = burnMaterial({ map: T.tissue, roughness: 0.95, side: THREE.DoubleSide, emissiveMap: T.cracksFine });
+    const flap = new THREE.Mesh(flapGeo, flapM); flap.position.z = R + 0.0015; inner.add(flap);
+    inner.rotation.z = Math.PI / 2;
+    const wrap = new THREE.Group(); wrap.add(inner);
+    return { obj: wrap, rx: 0.055, rz: 0.058, h: 0.116, mats: [paper, ends, card, flapM], shrink: [inner],
+      flames: [{ dx: 0, w: 0.2, h: 0.34 }], orient: (o) => o.rotation.set(0, rand(-0.7, 0.7), 0) };
+  },
+  // ijsblok: doorschijnend blauwig ijs met een witte, bevroren kern
+  ice() {
+    const g = new THREE.Group();
+    const geo = new THREE.BoxGeometry(0.2, 0.15, 0.17, 6, 5, 5);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      // afgeronde, licht gesmolten randen
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const ex = Math.abs(x) / 0.1, ey = Math.abs(y) / 0.075, ez = Math.abs(z) / 0.085;
+      const corner = Math.max(0, ex + ey + ez - 2.4) * 0.07;
+      p.setXYZ(i, x * (1 - corner) + rand(-0.002, 0.002), y * (1 - corner) + rand(-0.002, 0.002), z * (1 - corner) + rand(-0.002, 0.002));
+    }
+    geo.computeVertexNormals();
+    // het vuurlicht dat door het ijs schijnt en erin verstrooit: een warme gloed (emissive), sterker bij een fel vuur
+    const shell = new THREE.MeshStandardMaterial({ map: T.ice, normalMap: T.iceNor, color: 0xffffff, roughness: 0.04, metalness: 0,
+      transparent: true, opacity: 0.78, depthWrite: false, envMapIntensity: 2.2, emissive: 0xffa860, emissiveMap: T.ice, emissiveIntensity: 0.3 });
+    // binnenin: een paar witte breukvlakken (zoals in echt ijs), geen bol
+    const coreM = new THREE.MeshStandardMaterial({ map: T.ice, color: 0xffffff, roughness: 0.3, transparent: true, opacity: 0.45, depthWrite: false,
+      side: THREE.DoubleSide, emissive: 0xffc890, emissiveIntensity: 0.25 });
+    for (let k = 0; k < 3; k++) {
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(rand(0.07, 0.12), rand(0.05, 0.09)), coreM);
+      pl.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); pl.position.set(rand(-0.04, 0.04), rand(-0.03, 0.03), rand(-0.03, 0.03)); pl.renderOrder = 1; g.add(pl);
+    }
+    const outer = new THREE.Mesh(geo, shell); outer.renderOrder = 2; g.add(outer);
+    return { obj: g, rx: 0.1, rz: 0.085, h: 0.15, mats: [], ice: true, iceMats: [shell, coreM], flames: [],
+      orient: (o) => o.rotation.set(0, rand(-0.5, 0.5), 0) };
+  },
+  // maïskolf: de korrels ploffen open tot popcorn
+  corn() {
+    const g = new THREE.Group();
+    const m = burnMaterial({ map: T.corn, normalMap: T.cornNor, roughness: 0.42, emissiveMap: T.cracksFine });
+    const prof = [[0, -0.105], [0.016, -0.101], [0.026, -0.088], [0.031, -0.055], [0.032, 0], [0.03, 0.05], [0.025, 0.083], [0.015, 0.099], [0, 0.103]].map(([x, y]) => new THREE.Vector2(x, y));
+    const geo = new THREE.LatheGeometry(prof, 28); wobble(geo, 0.03, rand(0, 9));
+    g.add(new THREE.Mesh(geo, m));
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.014, 0.03, 10), burnMaterial({ color: 0x9a9a62, roughness: 0.9 }));
+    stem.position.y = -0.115; g.add(stem);
+    g.rotation.z = Math.PI / 2;
+    const wrap = new THREE.Group(); wrap.add(g);
+    return { obj: wrap, rx: 0.11, rz: 0.035, h: 0.07, mats: [m], corn: true, kernels: 70,
+      flames: [{ dx: 0, w: 0.16, h: 0.18 }], orient: (o) => o.rotation.set(0, rand(-0.5, 0.5), 0) };
+  },
+  // ingepakt cadeau met lint en strik
+  gift() {
+    const g = new THREE.Group();
+    const look = pick(T.gifts);
+    const paper = burnMaterial({ map: look.map, roughness: 0.55, emissiveMap: T.cracks });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.16), paper); g.add(box);
+    const rib = burnMaterial({ color: look.ribbon, roughness: 0.3, metalness: 0.35, emissiveMap: T.cracksFine });
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.203, 0.133, 0.024), rib));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.133, 0.163), rib));
+    const bow = new THREE.Group();
+    for (const sgn of [1, -1]) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.0065, 8, 22), rib);
+      loop.scale.set(1, 0.62, 1); loop.rotation.set(0, sgn * 0.5, sgn * 0.5); loop.position.set(sgn * 0.022, 0.016, 0); bow.add(loop);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), rib); knot.position.y = 0.006; bow.add(knot);
+    bow.position.y = 0.067; g.add(bow);
+    const wrap = new THREE.Group(); wrap.add(g);
+    return { obj: wrap, rx: 0.1, rz: 0.08, h: 0.16, mats: [paper, rib], gift: true, bow, shrink: [g],
+      flames: [{ dx: -0.05, w: 0.22, h: 0.32 }, { dx: 0.05, w: 0.2, h: 0.28 }], orient: (o) => o.rotation.set(0, rand(-0.5, 0.5), 0) };
+  },
+  // steenkool (zit soms in het cadeau): brandt lang en heet
+  coal() {
+    const geo = new THREE.DodecahedronGeometry(0.045, 1); wobble(geo, 0.22, rand(0, 9));
+    const m = burnMaterial({ color: 0x1c1c1e, roughness: 0.45, metalness: 0.25, emissiveMap: T.cracks });
+    return { obj: new THREE.Mesh(geo, m), rx: 0.05, rz: 0.045, h: 0.08, mats: [m], flames: [{ dx: 0, w: 0.14, h: 0.16 }],
+      orient: (o) => o.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)) };
+  },
+  // marshmallow en worstje aan een stok (voor de telefoonafbeelding; op de tv komt een lange stok)
+  mallow() { const k = skewerModel('mallow', 0.34); k.obj.rotation.set(0, 0, 0); const w = new THREE.Group(); w.add(k.obj); k.obj.rotation.y = Math.PI / 2; return { obj: w, rx: 0.17, rz: 0.03, h: 0.05, mats: [], flames: [], orient: (o) => o.rotation.set(0, 0, 0.55) }; },
+  sausage() { const k = skewerModel('sausage', 0.34); const w = new THREE.Group(); w.add(k.obj); k.obj.rotation.y = Math.PI / 2; return { obj: w, rx: 0.17, rz: 0.03, h: 0.05, mats: [], flames: [], orient: (o) => o.rotation.set(0, 0, 0.55) }; },
   flour() {
     const geo = new THREE.BoxGeometry(0.26, 0.11, 0.16, 8, 4, 6);
     const p = geo.attributes.position;
@@ -422,6 +632,13 @@ export const DEFS = {
   plastic:  { label: 'plastiek afval', burn: 1 / 35, ignite: 1.2, power: 1.0, smoke: 4,   dark: 0.8,  sparks: 1,   pops: 1.0, ember: 0.02, thud: 0.3 },
   paint:    { label: 'een verfkan',   burn: 1 / 80,  ignite: 1,   power: 0.3, smoke: 2,   dark: 0.7,  sparks: 1,   pops: 0,   ember: 0,    thud: 0.6 },
   gas:      { label: 'een gasbus',    burn: 0,       ignite: 99,  power: 0,   smoke: 0.4, dark: 0.3,  sparks: 0,   pops: 0,   ember: 0,    thud: 0.5 },
+  roll:     { label: 'een wc-rol',    burn: 1 / 18,  ignite: 0.5, power: 1.1, smoke: 1.0, dark: 0.08, sparks: 2,   pops: 0,   ember: 0.03, thud: 0.2, flameH: 1.25, flakes: 14 },
+  ice:      { label: 'een ijsblok',   burn: 0,       ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 1.0 },
+  corn:     { label: 'een maïskolf',  burn: 1 / 90,  ignite: 2.5, power: 0.5, smoke: 0.8, dark: 0.2,  sparks: 1,   pops: 0,   ember: 0.05, thud: 0.4, flameH: 0.8 },
+  gift:     { label: 'een cadeau',    burn: 1 / 45,  ignite: 1.0, power: 1.4, smoke: 1.6, dark: 0.25, sparks: 3,   pops: 0.5, ember: 0.1,  thud: 0.6, flameH: 1.1, flakes: 8 },
+  coal:     { label: 'steenkool',     burn: 1 / 300, ignite: 3,   power: 1.3, smoke: 0.6, dark: 0.45, sparks: 0.6, pops: 0,   ember: 0.4,  thud: 0.7, flameH: 0.8 },
+  mallow:   { label: 'een marshmallow', burn: 0,     ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0 },
+  sausage:  { label: 'een worstje',   burn: 0,       ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0 },
   flour:    { label: 'een zak meel',  burn: 0,       ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0.5 },
   water:    { label: 'een emmer water', burn: 0,     ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0.8 },
 };

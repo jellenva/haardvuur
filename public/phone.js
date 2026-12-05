@@ -286,6 +286,7 @@
     { id: 'cone', label: 'Dennenappel', cat: 'aanmaak' },
     { id: 'pallet', label: 'Europallet', cat: 'aanmaak', cool: 3000 },
     { id: 'bat', label: 'Baseballbat', cat: 'aanmaak' },
+    { id: 'roll', label: 'Wc-rol', cat: 'aanmaak', info: 'Fikt in een paar seconden op, met gloeiende snippers.' },
     { id: 'tire', label: 'Autoband', cat: 'afval', cool: 2500 },
     { id: 'bag', label: 'Vuilzak', cat: 'afval', cool: 1500 },
     { id: 'plastic', label: 'Plastiek', cat: 'afval', cool: 1500 },
@@ -296,10 +297,15 @@
     { id: 'gas', label: 'Gasbus', cat: 'boem', cool: 5000 },
     { id: 'dynamite', label: 'Dynamiet', cat: 'boem', cool: 8000 },
     { id: 'rocket', label: 'Vuurpijl', cat: 'boem', cool: 2500 },
+    { id: 'gift', label: 'Cadeau', cat: 'boem', cool: 3000, info: 'Wat zou erin zitten?' },
     { id: 'flour', label: 'Zak meel', cat: 'blus', cool: 5000 },
     { id: 'water', label: 'Emmer water', cat: 'blus', cool: 6000 },
+    { id: 'ice', label: 'IJsblok', cat: 'blus', cool: 5000, info: 'Sist, stoomt en smelt langzaam weg.' },
+    { id: 'mallow', label: 'Marshmallow', cat: 'lekker', roast: 16, info: 'Swipe omhoog en houd hem boven het vuur. Haal hem eruit als hij goudbruin is!' },
+    { id: 'sausage', label: 'Worstje', cat: 'lekker', roast: 24, info: 'Swipe omhoog en bak het boven het vuur. Niet te lang, anders verkoolt het!' },
+    { id: 'corn', label: 'Maïskolf', cat: 'lekker', cool: 2500, info: 'In het vuur ploffen de korrels open tot popcorn.' },
   ];
-  const CATS = [['hout', 'Hout'], ['aanmaak', 'Aanmaak'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen']];
+  const CATS = [['hout', 'Hout'], ['aanmaak', 'Aanmaak'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen'], ['lekker', 'Lekker']];
   const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds'), cats = $('#cats');
   let kind = 'oak', cat = 'hout', busy = false, count = 0, status = 'connecting';
   const lastThrow = {};
@@ -370,10 +376,14 @@
     wood.style.opacity = '1';
     // eigenschappen van de houtsoort
     const k = KINDS.find((x) => x.id === kind), pe = $('#props');
+    $('#hintText').textContent = k.roast ? 'Swipe omhoog om het boven het vuur te houden' : 'Swipe omhoog om het op het vuur te gooien';
     if (k.p) {
       const bar = (n) => '<span class="dots">' + '●'.repeat(n) + '<i>' + '●'.repeat(5 - n) + '</i></span>';
       pe.innerHTML = '<b>' + k.label + '</b><span class="pinfo">' + k.info + '</span>' +
         '<span class="prow"><span>Brandduur ' + bar(k.p[0]) + '</span><span>Hitte ' + bar(k.p[1]) + '</span><span>Vonken ' + bar(k.p[2]) + '</span></span>';
+      pe.hidden = false;
+    } else if (k.info) {
+      pe.innerHTML = '<b>' + k.label + '</b><span class="pinfo">' + k.info + '</span>';
       pe.hidden = false;
     } else pe.hidden = true;
     if (!animate) { wood.style.transition = 'none'; wood.style.transform = ''; return; }
@@ -440,6 +450,8 @@
     const wait = k.cool ? k.cool - (Date.now() - (lastThrow[kind] || 0)) : 0;
     if (isThrow && status === 'ok' && wait > 0) {
       toast('Nog ' + Math.ceil(wait / 1000) + ' s geduld voor de volgende ' + k.label.toLowerCase() + '…');
+    } else if (isThrow && status === 'ok' && k.roast && roasting) {
+      toast('Haal eerst je ' + roasting.label.toLowerCase() + ' uit het vuur');
     } else if (isThrow && status === 'ok') {
       throwIt({
         aim: clamp(((last.x - stage.getBoundingClientRect().left - w / 2) / (w / 2)) * 0.6 + vx * 0.35, -1, 1),
@@ -460,6 +472,7 @@
     send({ t: 'throw', kind, aim: +p.aim.toFixed(3), power: +p.power.toFixed(3), spin: +p.spin.toFixed(3) });
     lastThrow[kind] = Date.now();
     const k = KINDS.find((x) => x.id === kind);
+    if (k.roast) startRoasting(k);
     if (k.cool) {
       const b = nav.querySelector('[data-kind="' + kind + '"]');
       b.style.setProperty('--cool', k.cool + 'ms');
@@ -480,6 +493,33 @@
       setTimeout(() => { busy = false; }, 220);
     }, 450);
   }
+
+  // ---------------------------------------------------------------- roosteren
+  // Na het swipen hangt de stok boven het vuur op de tv. Met de knop haal je hem eruit; na de
+  // maximale tijd haalt de tv hem zelf weg (dan is hij toch verkoold).
+  const pullBtn = $('#pullBtn');
+  let roasting = null, roastStart = 0, roastTimer = 0;
+  function startRoasting(k) {
+    roasting = k; roastStart = Date.now();
+    pullBtn.hidden = false;
+    tickRoast();
+  }
+  function tickRoast() {
+    if (!roasting) return;
+    const sec = Math.floor((Date.now() - roastStart) / 1000);
+    if (sec > roasting.roast + 1) { stopRoasting(); return; }
+    $('#pullTime').textContent = sec + ' s boven het vuur';
+    roastTimer = setTimeout(tickRoast, 250);
+  }
+  function stopRoasting() { roasting = null; clearTimeout(roastTimer); pullBtn.hidden = true; }
+  pullBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  pullBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    send({ t: 'pull' });
+    stopRoasting();
+    toast('Kijk op de tv hoe het gelukt is!');
+    if (navigator.vibrate) navigator.vibrate(12);
+  });
 
   // ---------------------------------------------------------------- verbinding
   let ws = null, retry = 0, pingTimer = 0;

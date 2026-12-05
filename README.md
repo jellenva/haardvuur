@@ -8,15 +8,19 @@ oplaaiend vuur en knetterend geluid.
 - **Telefoon**: scan de QR-code op de tv of surf naar de site en typ de code van 4 letters.
 - Je hoeft niets te installeren. Meerdere telefoons kunnen tegelijk meedoen.
 
-Op de telefoon kies je in vijf tabbladen:
+Op de telefoon kies je in zes tabbladen:
 
 - **Hout**: eik, beuk, berk, den, es en kers, elk met een eigen brandduur, hitte en vonken
-- **Aanmaak**: takken, dennenappel, europallet (planken vallen eraf), baseballbat
+- **Aanmaak**: takken, dennenappel, europallet (planken vallen eraf), baseballbat, wc-rol (gloeiende snippers)
 - **Afval**: autoband (dikke zwarte rook), vuilzak, plastiek (blauwe vlammen), verfkan (deksel knalt eraf, gekleurd vuur), asbestplaat (knalt en barst), kerstboom
-- **Boem!**: benzinekan, gasbus (steekvlam, dan ontploffing), dynamiet (blaast alles de kamer in), vuurpijl
-- **Blussen**: zak meel, emmer water (stoom, het vuur gaat bijna uit)
+- **Boem!**: benzinekan, gasbus (steekvlam, dan ontploffing), dynamiet (blaast alles de kamer in), vuurpijl (schiet de schouw in en ontploft daar),
+  cadeau (het papier brandt weg, dan een verrassing: confetti, een vuurwerkfontein of steenkool)
+- **Blussen**: zak meel, emmer water (stoom, het vuur gaat bijna uit), ijsblok (sist, stoomt en smelt langzaam)
+- **Lekker**: maïskolf (de korrels ploffen open en popcorn vliegt de kamer in), marshmallow en worstje aan een stok:
+  die hou je boven het vuur en haal je eruit met **Haal eruit!** op je gsm. De tv zegt hoe goed het gelukt is.
 
-Met **Blazen** blaas je in de microfoon van je gsm en wakker je het vuur aan (werkt enkel via de https-link).
+Met **Blazen** blaas je in de microfoon van je gsm: het vuur laait op en er waait een vonkenregen uit het gloeibed
+(werkt enkel via de https-link). Het geluid is enkel het geknetter van het hout, zonder constant geruis.
 Je naam verschijnt op de tv.
 
 De tv toont een 3D-haard (WebGL2 met Three.js) met gloed, hittetrilling, schaduwen en roet.
@@ -30,6 +34,7 @@ WebGL2, dan valt de pagina automatisch terug op de getekende 2D-versie (`tv.js`)
 | OK | geluid aan, volledig scherm, QR-code weer tonen |
 | ↑ ← → ↓ | blok hout / takken / autoband / benzinekan gooien |
 | 1 – 9, 0 | de eerste tien objecten rechtstreeks |
+| p | de marshmallow of het worstje uit het vuur halen |
 
 Het vuur dooft vanzelf als niemand hout bijlegt: een blok brandt ongeveer 4 minuten.
 
@@ -83,4 +88,5 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 
 - `public/tex/`: gefotografeerde texturen van [Poly Haven](https://polyhaven.com) (CC0, publiek domein), verkleind voor de tv.
 - `public/img/items/`: renders van elk object voor de telefoon. Opnieuw maken: start `npm run dev`, haal `public/.assetsignore`
-  tijdelijk weg, start `node .tools/save-server.mjs` en open `http://127.0.0.1:8787/dev/studio.html`.
+  tijdelijk weg, start `node .tools/save-server.mjs` en open `http://127.0.0.1:8787/dev/studio.html`
+  (met `?only=gift,ice` enkel die objecten).
