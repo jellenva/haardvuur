@@ -14,6 +14,13 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const params = new URLSearchParams(location.search);
+// Beeldjes per seconde: tv's vast op 30, zoals een console-game. Een gelijkmatig ritme oogt rustiger
+// dan schommelen tussen 40 en 60, en elk beeldje krijgt dubbel zoveel tijd (dus scherper beeld).
+const IS_TV = /SMART-?TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AFT|CrKey|GoogleTV|Android TV|AppleTV|\bTV\b/i.test(navigator.userAgent);
+const FPS = clamp(parseInt(params.get('fps'), 10) || (IS_TV ? 30 : 60), 20, 240);
+const FRAME_MS = 1000 / FPS;
+// deeltjes per seconde i.p.v. per beeldje, zodat 30 en 60 fps evenveel vonken geven
+const perSec = (rate, dt) => { const n = rate * dt; return (n | 0) + (Math.random() < n % 1 ? 1 : 0); };
 
 // ---------------------------------------------------------------- kwaliteit (zakt vanzelf op trage tv's)
 const TIERS = {
@@ -363,8 +370,8 @@ function updateRockets(dt) {
     r.vy += 7 * dt;
     r.x += (r.vx + Math.sin(r.t * 18) * 0.25) * dt; r.y += r.vy * dt;
     r.obj.position.set(r.x, r.y, r.z);
-    for (let k = 0; k < 6; k++) {
-      sparks.spawn({ x: r.x + rand(-0.01, 0.01), y: r.y - 0.12, z: r.z, vx: rand(-0.3, 0.3), vy: rand(-1.2, -0.3), vz: rand(-0.1, 0.1),
+    for (let k = perSec(360, dt); k > 0; k--) {
+      sparks.spawn({ x: r.x + rand(-0.01, 0.01), y: r.y - 0.12 - Math.random() * r.vy * dt, z: r.z, vx: rand(-0.3, 0.3), vy: rand(-1.2, -0.3), vz: rand(-0.1, 0.1),
         g: -2, life: rand(0.3, 0.7), size: rand(0.006, 0.012), color: [1, 0.9, 0.6], bright: 2.4 });
     }
     if (r.y > 0.82) {
@@ -394,7 +401,7 @@ function special(it, dt) {
   if (it.rocket) {
     if (it.state === 'fuse') {
       it.timer += dt;
-      if (Math.random() < 0.7) sparks.spawn({ x: it.x - 0.12, y: it.y - 0.05, z: it.z, vx: rand(-0.4, 0.4), vy: rand(0.2, 0.9), vz: rand(-0.2, 0.2), g: -1, life: rand(0.2, 0.5), size: 0.008, color: [1, 0.9, 0.6] });
+      for (let k = perSec(42, dt); k > 0; k--) sparks.spawn({ x: it.x - 0.12, y: it.y - 0.05, z: it.z, vx: rand(-0.4, 0.4), vy: rand(0.2, 0.9), vz: rand(-0.2, 0.2), g: -1, life: rand(0.2, 0.5), size: 0.008, color: [1, 0.9, 0.6] });
       if (it.timer >= it.fuse) launchRocket(it);
     }
     return true;
@@ -404,7 +411,7 @@ function special(it, dt) {
     // vonk loopt langs de lont naar de staven
     const t = clamp(1 - it.timer / it.fuse, 0, 1);
     it.fuseCurve.getPoint(t, tmpW); it.obj.localToWorld(tmpW);
-    for (let k = 0; k < 3; k++) sparks.spawn({ x: tmpW.x, y: tmpW.y, z: tmpW.z, vx: rand(-0.5, 0.5), vy: rand(0.1, 0.9), vz: rand(-0.3, 0.3), g: -2, life: rand(0.15, 0.4), size: rand(0.006, 0.012), color: [1, 0.85, 0.5], bright: 3 });
+    for (let k = perSec(180, dt); k > 0; k--) sparks.spawn({ x: tmpW.x, y: tmpW.y, z: tmpW.z, vx: rand(-0.5, 0.5), vy: rand(0.1, 0.9), vz: rand(-0.3, 0.3), g: -2, life: rand(0.15, 0.4), size: rand(0.006, 0.012), color: [1, 0.85, 0.5], bright: 3 });
     if (it.timer >= it.fuse) explode(it, 2.4);
     return true;
   }
@@ -618,7 +625,7 @@ function spawnEffects(dt) {
     }
     if (def.pops && it.flame > 0.1 && Math.random() < def.pops * it.flame * dt) { burst(it.x, it.y + 0.02, it.z, 10, 0.6); audio.pop(); }
     if (it.gas && it.state === 'jet') {
-      for (let k = 0; k < 4; k++) sparks.spawn({ x: it.x, y: it.y + 0.02, z: it.z, vx: Math.cos(it.obj.rotation.y) * rand(1, 2.2), vy: rand(0, 0.6), vz: -Math.sin(it.obj.rotation.y) * rand(1, 2.2), g: 0.5, life: rand(0.2, 0.5), size: rand(0.006, 0.012), bright: 2.5 });
+      for (let k = perSec(240, dt); k > 0; k--) sparks.spawn({ x: it.x, y: it.y + 0.02, z: it.z, vx: Math.cos(it.obj.rotation.y) * rand(1, 2.2), vy: rand(0, 0.6), vz: -Math.sin(it.obj.rotation.y) * rand(1, 2.2), g: 0.5, life: rand(0.2, 0.5), size: rand(0.006, 0.012), bright: 2.5 });
     }
   }
   if (time > nextPop) {
@@ -690,7 +697,7 @@ function render() {
   if (flash < 0.05) flashColor.setHex(0xffc080);
   // schaduwen om het andere beeldje bijwerken (scheelt een volledige extra tekenbeurt)
   frameNo++;
-  if (renderer.shadowMap.enabled && (frameNo % 2 === 0 || flash > 0.3)) renderer.shadowMap.needsUpdate = true;
+  if (renderer.shadowMap.enabled && (FPS <= 40 || frameNo % 2 === 0 || flash > 0.3)) renderer.shadowMap.needsUpdate = true;
   drawFlames();
 
   const sh = shakeT > 0 ? shakeAmp : 0;
@@ -890,12 +897,17 @@ function start() {
 // meten: hoe lang duurt een beeldje? Te traag → lagere kwaliteit
 const dbg = params.has('debug') ? Object.assign(document.createElement('div'), { style: 'position:fixed;left:8px;bottom:8px;font:12px monospace;color:#9f9;background:rgba(0,0,0,.6);padding:4px 6px;z-index:99' }) : null;
 if (dbg) document.body.appendChild(dbg);
-// Geen sprongen meer naar een lager kwaliteitsniveau (dat compileert alle shaders opnieuw en blijft
-// daarna laag). In de plaats: de resolutie zakt tijdelijk een beetje als het traag gaat, en klimt
-// vanzelf terug zodra het weer vlot loopt. Doel: minstens ~30 beelden per seconde.
-let last = performance.now(), workAvg = 8, frameAvg = 16, qTimer = 0, warm = 0, fastFor = 0;
+// Geen sprongen naar een lager kwaliteitsniveau (dat compileert alle shaders opnieuw). In de plaats:
+// haalt de tv het ritme 2 seconden niet, dan zakt de resolutie een tikje; loopt het weer vlot, dan
+// klimt ze terug. Klom ze net en lukt het meteen weer niet, dan wacht ze telkens dubbel zo lang.
+const SLOW_MS = Math.max(FRAME_MS * 1.15, 36), FAST_MS = Math.max(FRAME_MS * 1.06, 25);
+let last = performance.now(), workAvg = 8, frameAvg = FRAME_MS, qTimer = 0, warm = 0;
+let slowFor = 0, fastFor = 0, riseWait = 4, sinceRise = 99;
 function frame(now) {
-  const ms = now - last; last = now;
+  requestAnimationFrame(frame);
+  const ms = now - last;
+  if (ms < FRAME_MS - 4) return;   // te vroeg: dit schermtikje overslaan (bij 30 fps elk tweede)
+  last = now;
   const dt = Math.min(0.05, ms / 1000);
   const t0 = performance.now();
   update(dt);
@@ -904,16 +916,22 @@ function frame(now) {
   frameAvg = frameAvg * 0.92 + Math.min(100, ms) * 0.08;
   warm += dt; qTimer += dt;
   if (qTimer > 1) {
-    qTimer = 0;
+    qTimer = 0; sinceRise++;
     if (warm > 4 && !tierLocked && document.visibilityState === 'visible') {
-      if (frameAvg > 36 && quality > 0.65) { quality = Math.max(0.65, Math.round((quality - 0.1) * 100) / 100); resize(); fastFor = 0; }
-      else if (frameAvg < 25) { if (++fastFor >= 4 && quality < 1) { quality = Math.min(1, Math.round((quality + 0.1) * 100) / 100); resize(); fastFor = 0; } }
-      else fastFor = 0;
+      slowFor = frameAvg > SLOW_MS ? slowFor + 1 : 0;
+      fastFor = frameAvg < FAST_MS ? fastFor + 1 : 0;
+      if (slowFor >= 2 && quality > 0.65) {
+        quality = Math.max(0.65, Math.round((quality - 0.1) * 100) / 100); resize();
+        riseWait = sinceRise < 12 ? Math.min(64, riseWait * 2) : 4;
+        slowFor = fastFor = 0;
+      } else if (fastFor >= riseWait && quality < 1) {
+        quality = Math.min(1, Math.round((quality + 0.1) * 100) / 100); resize();
+        fastFor = 0; sinceRise = 0;
+      }
     }
     if (workAvg > 16 && Q > 0.4) Q *= 0.85; else if (workAvg < 8 && Q < 1) Q = Math.min(1, Q * 1.05);
-    if (dbg) dbg.textContent = `${tierName} · ${Math.round(quality * 100)}% resolutie · ${(1000 / frameAvg).toFixed(0)} fps · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
+    if (dbg) dbg.textContent = `${tierName} · ${Math.round(quality * 100)}% resolutie · ${(1000 / frameAvg).toFixed(0)}/${FPS} fps · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
   }
-  requestAnimationFrame(frame);
 }
 
 window.haardvuur = {

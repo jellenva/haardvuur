@@ -20,7 +20,7 @@ Met **Blazen** blaas je in de microfoon van je gsm en wakker je het vuur aan (we
 Je naam verschijnt op de tv.
 
 De tv toont een 3D-haard (WebGL2 met Three.js) met gloed, hittetrilling, schaduwen en roet.
-De kwaliteit zakt vanzelf op trage toestellen (hoog → midden → laag). Kan het toestel geen
+Tv's draaien vast op 30 beeldjes per seconde; haalt een toestel dat niet, dan zakt de resolutie even. Kan het toestel geen
 WebGL2, dan valt de pagina automatisch terug op de getekende 2D-versie (`tv.js`).
 
 ## Bediening op de tv
@@ -75,6 +75,7 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 - `?zoom=2` inzoomen op het vuur
 - `?q=low|medium|high` vaste kwaliteit (anders automatisch)
 - `?debug` toont kwaliteit en beelden per seconde
+- `?fps=60` meer beeldjes per seconde (tv's draaien standaard vast op 30, andere toestellen op 60)
 - `?r=2d` de getekende versie forceren
 - `?throw=dynamite` gooit bij het laden meteen iets op het vuur
 
