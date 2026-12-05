@@ -1103,7 +1103,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------------------------------------------------------------- start
 let resizeTimer = 0;
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 150); });
+// De grootte van het tekenvlak veranderen wist het. Daarom gebeurt dat nooit meteen, maar vlak voor het volgende
+// beeldje getekend wordt; anders toont de tv even een zwart beeld.
+let needResize = false;
+const requestResize = () => { needResize = true; };
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(requestResize, 150); });
 
 // eerst de foto-texturen laden (met een melding), dan pas de kamer en het hout bouwen
 const loadingEl = Object.assign(document.createElement('div'), {
@@ -1162,14 +1166,28 @@ if (dbg) document.body.appendChild(dbg);
 // Geen sprongen naar een lager kwaliteitsniveau (dat compileert alle shaders opnieuw). In de plaats:
 // haalt de tv het ritme 2 seconden niet, dan zakt de resolutie een tikje; loopt het weer vlot, dan
 // klimt ze terug. Klom ze net en lukt het meteen weer niet, dan wacht ze telkens dubbel zo lang.
-const SLOW_MS = Math.max(FRAME_MS * 1.15, 36), FAST_MS = Math.max(FRAME_MS * 1.06, 25);
+// Wat "te traag" is, hangt af van hoe snel het scherm ververst: op 60 Hz lukt 30 fps precies (elk tweede tikje),
+// op 50 Hz kan het niet sneller dan 25 fps. Dat wordt gemeten, zodat een 50 Hz-scherm niet onterecht als traag geldt.
+let SLOW_MS = Math.max(FRAME_MS * 1.15, 36), FAST_MS = Math.max(FRAME_MS * 1.06, 25), vsyncMs = 1000 / 60;
+const rafGaps = [];
+let rafPrev = 0;
+function retarget() {
+  if (rafGaps.length < 30) return;
+  const s = [...rafGaps].sort((a, b) => a - b);
+  vsyncMs = clamp(s[Math.floor(s.length * 0.1)], 6, 20.5);
+  const target = Math.ceil((FRAME_MS - 4) / vsyncMs) * vsyncMs;
+  SLOW_MS = Math.max(target * 1.15, 36); FAST_MS = Math.max(target * 1.06, 25);
+}
 let last = performance.now(), workAvg = 8, frameAvg = FRAME_MS, qTimer = 0, warm = 0;
 let slowFor = 0, fastFor = 0, riseWait = 4, sinceRise = 99;
 function frame(now) {
   requestAnimationFrame(frame);
+  if (rafPrev) { const g = now - rafPrev; if (g > 2 && g < 100) { rafGaps.push(g); if (rafGaps.length > 120) rafGaps.shift(); } }
+  rafPrev = now;
   const ms = now - last;
   if (ms < FRAME_MS - 4) return;   // te vroeg: dit schermtikje overslaan (bij 30 fps elk tweede)
   last = now;
+  if (needResize) { needResize = false; resize(); }
   const dt = Math.min(0.05, ms / 1000);
   const t0 = performance.now();
   update(dt);
@@ -1179,20 +1197,21 @@ function frame(now) {
   warm += dt; qTimer += dt;
   if (qTimer > 1) {
     qTimer = 0; sinceRise++;
+    retarget();
     if (warm > 4 && !tierLocked && document.visibilityState === 'visible') {
       slowFor = frameAvg > SLOW_MS ? slowFor + 1 : 0;
       fastFor = frameAvg < FAST_MS ? fastFor + 1 : 0;
       if (slowFor >= 2 && quality > 0.65) {
-        quality = Math.max(0.65, Math.round((quality - 0.1) * 100) / 100); resize();
+        quality = Math.max(0.65, Math.round((quality - 0.1) * 100) / 100); requestResize();
         riseWait = sinceRise < 12 ? Math.min(64, riseWait * 2) : 4;
         slowFor = fastFor = 0;
       } else if (fastFor >= riseWait && quality < 1) {
-        quality = Math.min(1, Math.round((quality + 0.1) * 100) / 100); resize();
+        quality = Math.min(1, Math.round((quality + 0.1) * 100) / 100); requestResize();
         fastFor = 0; sinceRise = 0;
       }
     }
     if (workAvg > 16 && Q > 0.4) Q *= 0.85; else if (workAvg < 8 && Q < 1) Q = Math.min(1, Q * 1.05);
-    if (dbg) dbg.textContent = `${tierName} · ${Math.round(quality * 100)}% resolutie · ${(1000 / frameAvg).toFixed(0)}/${FPS} fps · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
+    if (dbg) dbg.textContent = `${tierName} · ${Math.round(quality * 100)}% resolutie · ${(1000 / frameAvg).toFixed(0)}/${FPS} fps (scherm ${Math.round(1000 / vsyncMs)} Hz) · ${workAvg.toFixed(1)} ms cpu · Q ${Q.toFixed(2)}`;
   }
 }
 
