@@ -1,5 +1,5 @@
 // Fotostudio: rendert elk object met de echte 3D-modellen en foto-texturen naar een WebP voor de telefoon.
-// Enkel voor ontwikkeling: open via http://127.0.0.1:8787/dev/studio.html terwijl .tools/save-server.mjs draait.
+// Enkel voor ontwikkeling: open via http://127.0.0.1:8787/dev/studio.html terwijl scripts/save-server.mjs draait.
 import * as THREE from '../lib/three/three.module.js';
 import { loadPhotos, setMaxAnisotropy } from '../3d/photo.js';
 import { noiseTexture } from '../3d/textures.js';

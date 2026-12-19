@@ -65,14 +65,20 @@ Deze repo is gekoppeld aan Cloudflare Workers. Elke nieuwe commit op `main` word
 automatisch online gezet (deploy-commando: `npx wrangler deploy`). De Worker heet
 `harveysfireplace` in Cloudflare; dat moet gelijk blijven aan `name` in `wrangler.jsonc`.
 
-Op deze Mac staat geen git. Wijzigingen gaan naar GitHub via de GitHub-API, met de
-bestaande `gh`-login:
+Met git werk je gewoon via `git push` naar `main`. Op een toestel zonder git kan het via de GitHub-API,
+met de bestaande `gh`-login:
 
 ```bash
-GH_TOKEN=$(gh auth token) .tools/node/bin/node .tools/push.mjs "wat er veranderd is"
+GH_TOKEN=$(gh auth token) node scripts/push-zonder-git.mjs "wat er veranderd is"
 ```
 
-De map `.tools` (Node.js en dit script) staat niet in de repo.
+Dat script stuurt de volledige map als nieuwe versie en weigert als er intussen commits van iemand
+anders op GitHub staan (zie `docs/OVERDRACHT.md`).
+
+## Overnemen of meewerken
+
+Alle context (geschiedenis, beslissingen, wensen van de eigenaar, open punten, valkuilen) staat in
+[docs/OVERDRACHT.md](docs/OVERDRACHT.md). Werk je met Claude Code, dan leest die ook `CLAUDE.md`.
 
 ## Handig voor testen
 
@@ -88,5 +94,5 @@ De map `.tools` (Node.js en dit script) staat niet in de repo.
 
 - `public/tex/`: gefotografeerde texturen van [Poly Haven](https://polyhaven.com) (CC0, publiek domein), verkleind voor de tv.
 - `public/img/items/`: renders van elk object voor de telefoon. Opnieuw maken: start `npm run dev`, haal `public/.assetsignore`
-  tijdelijk weg, start `node .tools/save-server.mjs` en open `http://127.0.0.1:8787/dev/studio.html`
+  tijdelijk weg, start `node scripts/save-server.mjs` en open `http://127.0.0.1:8787/dev/studio.html`
   (met `?only=gift,ice` enkel die objecten).
