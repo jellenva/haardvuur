@@ -287,6 +287,7 @@
     { id: 'pallet', label: 'Europallet', cat: 'aanmaak', cool: 3000 },
     { id: 'bat', label: 'Baseballbat', cat: 'aanmaak' },
     { id: 'roll', label: 'Wc-rol', cat: 'aanmaak', info: 'Fikt in een paar seconden op, met gloeiende snippers.' },
+    { id: 'flute', label: 'Blokfluit', cat: 'aanmaak', cool: 3000, info: 'De hete lucht speelt er een vals deuntje op. Blaas eens mee!' },
     { id: 'tire', label: 'Autoband', cat: 'afval', cool: 2500 },
     { id: 'bag', label: 'Vuilzak', cat: 'afval', cool: 1500 },
     { id: 'plastic', label: 'Plastiek', cat: 'afval', cool: 1500 },
@@ -304,6 +305,7 @@
     { id: 'mallow', label: 'Marshmallow', cat: 'lekker', roast: 16, info: 'Swipe omhoog en houd hem boven het vuur. Haal hem eruit als hij goudbruin is!' },
     { id: 'sausage', label: 'Worstje', cat: 'lekker', roast: 24, info: 'Swipe omhoog en bak het boven het vuur. Niet te lang, anders verkoolt het!' },
     { id: 'corn', label: 'Maïskolf', cat: 'lekker', cool: 2500, info: 'In het vuur ploffen de korrels open tot popcorn.' },
+    { id: 'chestnut', label: 'Kastanjes', cat: 'lekker', cool: 4000, info: 'Je gooit er een handvol. Eén voor één springen ze open, met een knal!' },
   ];
   const CATS = [['hout', 'Hout'], ['aanmaak', 'Aanmaak'], ['afval', 'Afval'], ['boem', 'Boem!'], ['blus', 'Blussen'], ['lekker', 'Lekker']];
   const stage = $('#stage'), wood = $('#wood'), nav = $('#kinds'), cats = $('#cats');
@@ -544,7 +546,7 @@
       if (e.data === 'pong') return;
       let m; try { m = JSON.parse(e.data); } catch (err) { return; }
       if (m.t === 'status') setStatus(m.tvs > 0 ? 'ok' : 'notv');
-      else if (m.t === 'fire') setLevel(m.level);
+      else if (m.t === 'fire') { setLevel(m.level); if (Date.now() - zoomAt > 1200) showZoom(m.zoom); }
     };
     ws.onclose = () => {
       clearInterval(pingTimer);
@@ -556,6 +558,27 @@
   // Telefoon was even vergrendeld? Meteen opnieuw verbinden.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && (!ws || ws.readyState > 1)) { retry = 0; connect(); }
+  });
+
+  // ---------------------------------------------------------------- in- en uitzoomen op het vuur
+  // De tv is de baas: ze stuurt mee of er ingezoomd is, zodat de knop op elke telefoon klopt.
+  let zoomed = false, zoomAt = 0;
+  const zoomBtn = $('#zoomBtn');
+  function showZoom(on) {
+    zoomed = !!on;
+    zoomBtn.classList.toggle('on', zoomed);
+    zoomBtn.setAttribute('aria-pressed', String(zoomed));
+    $('#zoomText').textContent = zoomed ? 'Uitzoomen' : 'Inzoomen';
+  }
+  zoomBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  zoomBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (status !== 'ok') { toast('Nog niet verbonden met de haard.'); return; }
+    if (Date.now() - zoomAt < 300) return;
+    zoomAt = Date.now();
+    showZoom(!zoomed);
+    send({ t: 'zoom', on: zoomed });
+    if (navigator.vibrate) navigator.vibrate(12);
   });
 
   // ---------------------------------------------------------------- blazen in de microfoon

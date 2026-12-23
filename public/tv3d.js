@@ -3,7 +3,7 @@ import * as THREE from './lib/three/three.module.js';
 import { buildRoom, LAYOUT as L } from './3d/scene.js';
 import { noiseTexture } from './3d/textures.js';
 import { Flames, Billboards, Sparks, Debris, fxShared, popcornGeometry } from './3d/effects.js';
-import { initItemTextures, buildItem, applyBurn, DEFS, skewerModel } from './3d/items.js';
+import { initItemTextures, buildItem, applyBurn, DEFS, skewerModel, servedNutMaterial } from './3d/items.js';
 import { shared } from './3d/materials.js';
 import { Post } from './3d/post.js';
 import { createAudio } from './3d/audio.js';
@@ -13,6 +13,7 @@ const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const params = new URLSearchParams(location.search);
 // Beeldjes per seconde: tv's vast op 30, zoals een console-game. Een gelijkmatig ritme oogt rustiger
 // dan schommelen tussen 40 en 60, en elk beeldje krijgt dubbel zoveel tijd (dus scherper beeld).
@@ -46,10 +47,13 @@ const fog = new THREE.FogExp2(0x070403, 0.03);
 scene.fog = fog;
 const ZOOM = parseFloat(params.get('zoom')) || 1;
 const camera = new THREE.PerspectiveCamera(38 / ZOOM, 16 / 9, 0.05, 30);
-// dichter bij het vuur: de opening vult bijna de helft van het beeld
-const CAM = new THREE.Vector3(0, 0.76, 2.3);
-const LOOK = ZOOM > 1 ? new THREE.Vector3(0, 0.42, -0.15) : new THREE.Vector3(0, 0.58, -0.1);
-const camPos = CAM.clone();
+// Twee standen, met een vloeiende beweging ertussen (de zoomknop op de telefoon, of Z op een toetsenbord):
+// de gewone stand, waar de opening bijna de helft van het beeld vult, en ingezoomd op het vuur.
+const VIEW_FAR = { fov: 38 / ZOOM, pos: new THREE.Vector3(0, 0.76, 2.3), look: ZOOM > 1 ? new THREE.Vector3(0, 0.42, -0.15) : new THREE.Vector3(0, 0.58, -0.1) };
+const VIEW_NEAR = { fov: 27, pos: new THREE.Vector3(0, 0.66, 1.7), look: new THREE.Vector3(0, 0.42, -0.15) };
+const ZOOM_TIME = 1.6;   // seconden
+const LOOK = VIEW_FAR.look.clone(), camPos = VIEW_FAR.pos.clone();
+let viewT = 0, viewGoal = 0;   // 0 = gewoon, 1 = ingezoomd
 
 const NOISE = noiseTexture();
 shared.noise.value = NOISE;
@@ -111,10 +115,19 @@ function resize() {
   const w = renderer.domElement.width, h = renderer.domElement.height;
   if (t.post) post.setSize(w, h, t.samples);
   camera.aspect = aspect;
-  camPos.copy(CAM).setZ(CAM.z * Math.max(1, (16 / 9) / aspect * 0.9));
+  applyView();
+}
+// Camera op de juiste plek tussen gewoon en ingezoomd, met alles wat daarvan afhangt.
+// Raakt het tekenvlak niet aan, dus dit mag elk beeldje.
+function applyView() {
+  const k = viewT * viewT * viewT * (viewT * (viewT * 6 - 15) + 10);
+  camera.fov = lerp(VIEW_FAR.fov, VIEW_NEAR.fov, k);
+  LOOK.lerpVectors(VIEW_FAR.look, VIEW_NEAR.look, k);
+  camPos.lerpVectors(VIEW_FAR.pos, VIEW_NEAR.pos, k);
+  camPos.z *= Math.max(1, (16 / 9) / camera.aspect * 0.9);   // smal scherm: wat verder weg
   camera.position.copy(camPos); camera.lookAt(LOOK);
   camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  sparksScale.value = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  sparksScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   // waar op het scherm de hittetrilling mag komen
   hazeA.set(-0.5, 0.3, -0.12).project(camera); hazeB.set(0.5, 1.05, -0.12).project(camera);
   post.u.uHazeRect.value.set(hazeA.x * 0.5 + 0.5, hazeA.y * 0.5 + 0.5, hazeB.x * 0.5 + 0.5, hazeB.y * 0.5 + 0.5);
@@ -150,9 +163,15 @@ function floorAt(x, z) {
 
 function supportY(it, x, z, others) {
   if (!insideBox(x, z)) return floorAt(x, z) + halfH(it) * 0.95;
-  let top = L.grateY;
+  let top = L.grateY + (it.flute ? 0.016 : 0);   // de blokfluit ligt op de voorste staaf van het rooster
   for (const o of others) {
     if (o === it || !insideBox(o.x, o.z)) continue;
+    if (it.nut || it.flute) {   // klein of dun: volgt de ronding van het blok waar het op ligt, of valt ernaast
+      const dz = Math.abs(z - o.z) / (o.rz + (it.nut || o.flute ? 0.018 : 0));
+      if (dz < 1 && Math.abs(x - o.x) < (it.flute ? (it.rx + o.rx) * 0.85 : o.rx)) top = Math.max(top, o.y + halfH(o) * (0.9 * Math.sqrt(1 - dz * dz)) - 0.004);
+      continue;
+    }
+    if (o.nut) continue;
     if (Math.abs(x - o.x) < (it.rx + o.rx) * 0.78 && Math.abs(z - o.z) < (it.rz + o.rz) * 0.95) top = Math.max(top, o.y + halfH(o) * 0.8);
   }
   return top + halfH(it) * 0.92;
@@ -160,6 +179,20 @@ function supportY(it, x, z, others) {
 
 function choosePlacement(it, aim) {
   const others = items.concat(flying.map((f) => f.it));
+  if (it.flute) {   // de blokfluit ligt vooraan op het rooster, vóór de blokken: zo zie je ze spelen
+    const x = clamp(aim * 0.3 + rand(-0.06, 0.06), -0.26, 0.26), z = -0.03;
+    return { x, z, y: supportY(it, x, z, others) };
+  }
+  if (it.nut) {   // kastanjes: bovenop en vooraan, waar je ze ziet, en niet allemaal op een hoopje
+    let best = null;
+    for (let k = 0; k < 14; k++) {
+      const x = clamp(aim * 0.24 + rand(-0.19, 0.19), -0.4, 0.4), z = rand(-0.24, -0.05), y = supportY(it, x, z, others);
+      let score = y + z * 0.5;
+      for (const o of others) if (o.nut) score -= 0.12 * Math.max(0, 1 - Math.hypot(o.x - x, o.z - z) / 0.09);
+      if (!best || score > best.score) best = { x, y, z, score };
+    }
+    return best;
+  }
   const xMax = Math.max(0, 0.46 - it.rx * 0.85);
   const zMin = -0.34 + it.rz, zMax = -0.04 - it.rz;
   const aimX = clamp(aim * 0.35, -xMax, xMax);
@@ -194,18 +227,25 @@ function throwItem(kind, aim, power, spin, name, pid) {
   aim = clamp(+aim || 0, -1, 1); power = clamp(+power || 0.5, 0, 1); spin = clamp(+spin || 0, -1, 1);
   if (ROAST[kind]) { startRoast(kind, aim, name, pid); return; }
   if (flying.length > 6) return;
-  const it = newItem(kind);
-  it.by = name || '';
-  const pl = choosePlacement(it, aim);
-  it.x = pl.x; it.y = pl.y; it.z = pl.z;
-  it.finalQuat = it.obj.quaternion.clone();
-  flying.push({
-    it, t: 0, dur: 0.95 - power * 0.25,
-    sx: aim * 0.7, sy: 0.12, sz: 2.2, arc: 0.55 + power * 0.45,
-    axis: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(),
-    turns: (kind === 'water' ? 0.25 : 0.8 + Math.abs(spin) * 1.6) * (spin >= 0 ? 1 : -1),
-  });
-  scene.add(it.obj);
+  // kastanjes gooi je met een handvol tegelijk
+  const n = kind === 'chestnut' ? clamp(14 - items.filter((o) => o.nut && !o.open).length, 2, 5) : 1;
+  const batch = { left: n, by: name || '' };
+  for (let i = 0; i < n; i++) {
+    const it = newItem(kind);
+    it.by = name || '';
+    if (it.nut) { it.batch = batch; it.popT = 0.8 + i * rand(0.9, 2.1); it.leaps = i % 5 !== 1 && i % 5 !== 3; }
+    const pl = choosePlacement(it, aim);
+    it.x = pl.x; it.y = pl.y; it.z = pl.z;
+    it.finalQuat = it.obj.quaternion.clone();
+    flying.push({
+      it, t: -i * 0.05, dur: 0.95 - power * 0.25,
+      sx: aim * 0.7 + (n > 1 ? rand(-0.08, 0.08) : 0), sy: 0.12, sz: 2.2, arc: 0.55 + power * 0.45 + (n > 1 ? rand(-0.08, 0.08) : 0),
+      axis: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(),
+      turns: (kind === 'water' ? 0.25 : 0.8 + Math.abs(spin) * 1.6) * (spin >= 0 ? 1 : -1),
+    });
+    it.obj.position.set(0, -5, 0);   // buiten beeld tot de worp begint
+    scene.add(it.obj);
+  }
   audio.unlock(); audio.whoosh(power);
   if (name) toast(name, kind);
 }
@@ -215,6 +255,7 @@ function updateFlying(dt) {
   for (let i = flying.length - 1; i >= 0; i--) {
     const f = flying[i], it = f.it;
     f.t += dt;
+    if (f.t < 0) continue;
     const p = Math.min(1, f.t / f.dur);
     const x = lerp(f.sx, it.x, 1 - (1 - p) * (1 - p));
     const z = lerp(f.sz, it.z, p);
@@ -236,9 +277,9 @@ function land(it) {
   it.heat = Math.max(it.heat, def.burn ? 0.12 : 0); it.boost = 0.8;
   if (it.douse) { douse(it.douse, it); return; }
   if (it.fuse) { it.state = 'fuse'; it.timer = 0; audio.fizz(it.fuse); }
-  burst(it.x, it.y, it.z, it.kind === 'tire' ? 50 : 40, 1);
-  ashPuff(it.x, it.y, it.z, 6);
-  flash += 0.15 + 0.1 * def.power;
+  burst(it.x, it.y, it.z, it.kind === 'tire' ? 50 : it.nut ? 8 : 40, it.nut ? 0.6 : 1);
+  ashPuff(it.x, it.y, it.z, it.nut ? 1 : 6);
+  flash += it.nut ? 0.03 : 0.15 + 0.1 * def.power;
   shake(0.25, 0.008 * def.thud);
   audio.thud(def.thud);
   if (it.kind === 'tree' || it.kind === 'roll' || it.kind === 'gift') audio.flare();
@@ -246,7 +287,7 @@ function land(it) {
     audio.hiss(2.5); embers *= 0.85;
     for (let k = 0; k < 6; k++) steam(it.x + rand(-0.1, 0.1), it.y + 0.05, it.z + rand(-0.05, 0.05), rand(0.06, 0.1), -0.55);
   }
-  const burning = items.filter((o) => o.def.burn && !o.fuse && !o.rush);
+  const burning = items.filter((o) => o.def.burn && !o.fuse && !o.rush && !o.nut);
   if (burning.length > 11) burning.sort((a, b) => a.born - b.born)[0].rush = true;
 }
 
@@ -485,6 +526,8 @@ function special(it, dt) {
     for (let k = perSec((3 + 13 * it.kernels / 70) * ramp, dt); k > 0 && it.kernels > 0; k--) popKernel(it);
   }
   if (it.gift) giftSurprise(it, dt);
+  if (it.flute) fluteSong(it, dt);
+  if (it.nut) return chestnut(it, dt);
   if (it.state === 'empty') {
     it.timer += dt;
     if (it.timer > 25) { it.obj.scale.multiplyScalar(1 - dt * 2); if (it.obj.scale.x < 0.05) removeItem(it); }
@@ -574,6 +617,84 @@ function giftSurprise(it, dt) {
     for (let k = perSec(10, dt); k > 0; k--) audio.crackle(0.3 + Math.random() * 0.2);
     flash = Math.max(flash, 0.12);
   }
+}
+
+// ---------------------------------------------------------------- blokfluit en kastanjes
+// De hete lucht in de brandende blokfluit speelt Vader Jacob, zin per zin en steeds valser. Blaast er iemand op
+// het vuur, dan speelt ze luider en sneller, en slaat ze af en toe over. Twee fluiten vormen vanzelf een canon.
+const JACOB = [[0, 2, 4, 0], [0, 2, 4, 0], [4, 5, 7], [4, 5, 7], [7, 9, 7, 5, 4, 0], [7, 9, 7, 5, 4, 0], [0, -5, 0], [0, -5, 0]];
+function fluteSong(it, dt) {
+  const hot = it.heat > 0.4 && it.wet < 0.4 && insideBox(it.x, it.z);
+  it.puff = Math.max(0, (it.puff || 0) - dt * 2.5);
+  it.holeM.emissiveIntensity = (it.heat * it.char * 1.6 + it.puff * 1.4) * (1 - it.wet);
+  if (!hot || it.dead) return;
+  if (it.fuel < 0.14) {   // de laatste adem: een lange noot die wegzakt
+    it.dead = true; it.puff = 1;
+    audio.flute({ f: 560, dur: 1.5, drop: 0.55 });
+    return;
+  }
+  it.noteT = (it.noteT ?? 0.6) - dt * (1 + wind * 0.9);
+  if (it.noteT > 0) return;
+  it.line = it.line || 0; it.note = it.note || 0;
+  const line = JACOB[it.line % JACOB.length], semi = line[it.note], end = it.note === line.length - 1;
+  const quick = line.length === 6 && it.note < 4, dur = quick ? 0.2 : line.length === 3 && end ? 0.66 : 0.36;
+  const off = rand(-1, 1) * (0.12 + 0.75 * (1 - it.fuel));   // hoe verder opgebrand, hoe valser
+  const over = wind > 0.35 && Math.random() < 0.35 ? 12 : 0;
+  audio.flute({ f: 587 * Math.pow(2, (semi + off + over) / 12), dur: dur / (1 + wind * 0.5), gain: 0.045 * (1 + Math.min(0.8, wind)), drop: end && Math.random() < 0.4 ? 0.9 : 1 });
+  it.puff = 1;
+  // warme lucht en rook uit het venster en een van de gaten
+  const c = Math.cos(it.obj.rotation.y), s = Math.sin(it.obj.rotation.y);
+  for (const u of [0.145, pick([0.045, 0.022, -0.03, -0.076])]) {
+    smoke.spawn({ x: it.x + u * c, y: it.y + 0.02, z: it.z - u * s + 0.02, vx: rand(-0.04, 0.04), vy: rand(0.3, 0.5), vz: 0.05, lift: 0.1, size: 0.014, grow: 0.09,
+      life: rand(0.6, 1), dark: -0.25, ceiling: L.ceiling + 0.2, drag: 1 });
+  }
+  it.note++;
+  it.noteT = dur + 0.04;
+  if (end) { it.note = 0; it.line++; it.noteT = it.line % 2 ? rand(0.5, 0.9) : rand(1.6, 3.2); }
+}
+
+// Kastanje: warmt op, begint te trillen, en springt open met een knal. De meeste springen uit het vuur op de haardplaat
+// en blijven daar een tijdje dampen; de rest blijft liggen en verkoolt.
+const servedMat = { m: null };
+const nutE = new THREE.Euler();
+function chestnut(it, dt) {
+  const still = !it.vx && !it.vy && !it.vz;
+  if (it.goal && still) it.obj.quaternion.slerp(it.goal, 1 - Math.exp(-dt * 9));
+  if (it.state === 'served') {
+    it.timer += dt;
+    if (still && it.timer < 14) for (let k = perSec(1.6 * (1 - it.timer / 14), dt); k > 0; k--) {
+      smoke.spawn({ x: it.x + rand(-0.01, 0.01), y: it.y + 0.03, z: it.z, vx: rand(-0.02, 0.02), vy: rand(0.08, 0.16), vz: 0, lift: 0.05, size: rand(0.012, 0.02), grow: 0.05,
+        life: rand(1, 1.6), dark: -0.3, ceiling: 3, drag: 0.6 });
+    }
+    if (it.timer > it.stay) { it.obj.scale.multiplyScalar(Math.max(0, 1 - dt * 3)); if (it.obj.scale.x < 0.05) removeItem(it); }
+    return true;
+  }
+  if (it.open || it.heat < 0.3) return false;
+  it.popT -= dt * clamp(intensity + embers * 0.5 + wind, 0.4, 1.6);
+  if (it.popT < 0.7) it.obj.rotation.z += Math.sin(time * 55 + it.phase) * 0.05;   // trillen vlak voor de knal
+  if (it.popT <= 0) popNut(it);
+  return it.state === 'served';
+}
+function popNut(it) {
+  it.open = true; it.openNut();
+  audio.chestnut(); flash += 0.12; shake(0.12, 0.004);
+  burst(it.x, it.y, it.z, 26, 0.9);
+  for (let k = 0; k < 3; k++) steam(it.x, it.y + 0.02, it.z, rand(0.02, 0.04), -0.4);
+  for (let k = 0; k < 4; k++) {
+    debris.spawn({ x: it.x, y: it.y + 0.01, z: it.z, vx: rand(-1.1, 1.1), vy: rand(1, 2.4), vz: rand(0, 1.3), size: [rand(0.004, 0.009), 0.002, rand(0.004, 0.008)],
+      color: 0x4a1e0c, glow: rand(0.2, 1), cool: 1.5, life: rand(8, 14) });
+  }
+  it.spin = [rand(-9, 9), rand(-4, 4), rand(-9, 9)];
+  // na de landing draait het open kruis naar boven en naar de kijker
+  it.goal = new THREE.Quaternion().setFromEuler(nutE.set(rand(-0.95, -0.6), rand(-0.45, 0.45), rand(-0.5, 0.5), 'YXZ'));
+  if (it.leaps && insideBox(it.x, it.z)) {
+    it.vy = rand(1.9, 2.5); it.vz = (rand(0.1, 0.26) - it.z) / 0.72; it.vx = rand(-0.3, 0.3);
+    it.state = 'served'; it.timer = 0; it.stay = rand(28, 40); it.flame = 0;
+    it.nutMesh.material = servedMat.m;
+    const served = items.filter((o) => o.state === 'served');
+    if (served.length > 12) served[0].stay = 0;
+  } else { it.vy = rand(0.8, 1.4); it.vx = rand(-0.25, 0.25); it.vz = 0; }
+  if (it.batch && --it.batch.left === 0) toast('', null, (it.batch.by ? 'De kastanjes van ' + it.batch.by : 'De kastanjes') + ' zijn gepoft! 🌰');
 }
 
 // ---------------------------------------------------------------- roosteren aan een stok
@@ -727,7 +848,8 @@ function update(dt) {
     }
     if (!def.burn) { it.flame = 0; continue; }
     it.flame = it.heat * clamp(it.fuel / 0.25, 0, 1) * (1 - 0.7 * it.wet);
-    it.char = clamp((1 - it.fuel) * 1.3 + it.heat * 0.25, 0, 1);
+    // de blokfluit verkoolt trager, zodat je nog een tijdje ziet dat het er een is
+    it.char = it.flute ? clamp((0.93 - it.fuel) * 1.25, 0, 1) : clamp((1 - it.fuel) * 1.3 + it.heat * 0.25, 0, 1);
     if (it.boost > 0) it.boost -= dt;
     power += it.flame * def.power * (outside ? 0.4 : 1);
 
@@ -744,14 +866,14 @@ function update(dt) {
           size: [0.22, 0.008, 0.04], color: 0x241a12, glow: 3, cool: 8, life: rand(20, 30) });
       }
     }
-    if (!it.cracked && it.fuel < 0.4 && (it.species || it.kind === 'bat')) {
+    if (!it.cracked && it.fuel < 0.4 && (it.species || it.kind === 'bat' || it.flute)) {
       it.cracked = true;
       burst(it.x, it.y, it.z, 25, 0.8); audio.pop();
       for (let k = 0; k < 6; k++) debris.spawn({ x: it.x + rand(-it.rx, it.rx) * 0.6, y: it.y, z: it.z + rand(-0.03, 0.03), vx: rand(-0.3, 0.3), vy: rand(0.1, 0.6), vz: rand(-0.1, 0.25),
         size: [rand(0.012, 0.025), rand(0.01, 0.02), rand(0.012, 0.025)], color: 0x15100c, glow: rand(2, 4), cool: rand(6, 14), life: rand(15, 30) });
     }
     // vorm volgt het opbranden
-    if (it.species || it.kind === 'sticks' || it.kind === 'bat') {
+    if (it.species || it.kind === 'sticks' || it.kind === 'bat' || it.flute || it.nut) {
       it.sy = 0.6 + 0.4 * it.fuel;
       it.obj.scale.set(0.85 + 0.15 * it.fuel, it.sy, it.sy);
     } else if (it.melt) {
@@ -765,6 +887,7 @@ function update(dt) {
     const gain = TIERS[tierName].post ? 1.8 : 1;
     const glowAmt = (it.heat * (0.08 + 0.92 * Math.pow(it.char, 1.6)) * (0.6 + 0.4 * clamp(Lf, 0, 1)) * 1.3 + (it.fuel < 0.3 ? (0.3 - it.fuel) * 2 : 0)) * (1 + wind * 2.6) * gain;
     applyBurn(it, it.char, glowAmt, it.wet);
+    if (it.flute || it.nut) for (const m of it.mats) m.userData.burn.uLit.value = (it.flute ? 0.32 : 0.2) * clamp(Lf, 0, 1.2);
   }
 
   for (let i = fuelFires.length - 1; i >= 0; i--) {
@@ -790,6 +913,7 @@ function update(dt) {
   updateFlying(dt);
   updateRockets(dt);
   updateSkewers(dt);
+  if (viewT !== viewGoal) { viewT = viewGoal > viewT ? Math.min(viewGoal, viewT + dt / ZOOM_TIME) : Math.max(viewGoal, viewT - dt / ZOOM_TIME); if (viewT === viewGoal) applyView(); }
 
   smoke.update(dt, time, clamp(Lf, 0, 1.2), wind);
   fireballs.update(dt, time);
@@ -849,10 +973,10 @@ function blowEffects(dt) {
 function spawnEffects(dt) {
   for (const it of items) {
     const def = it.def;
-    if (it.rocket) continue;
+    if (it.rocket || it.state === 'served') continue;
     const inside = insideBox(it.x, it.z);
     const steaming = it.wet > 0.2 && it.heat > 0.05;
-    const rate = def.smoke * (0.25 + 0.75 * it.heat) + (def.burn && it.heat < 0.6 ? 2 : 0) + (steaming ? 3 * it.wet : 0);
+    const rate = (def.smoke * (0.25 + 0.75 * it.heat) + (def.burn && it.heat < 0.6 ? 2 : 0) + (steaming ? 3 * it.wet : 0)) * (it.nut ? 0.15 : 1);
     it.smokeAcc += rate * dt * Q;
     while (it.smokeAcc >= 1) {
       it.smokeAcc -= 1;
@@ -942,6 +1066,7 @@ function drawFlames() {
 }
 
 function render() {
+  if (viewT !== viewGoal) applyView();
   const L1 = clamp(Lf, 0, 1.4);
   const fl1 = 0.85 + 0.15 * Math.sin(time * 11.3), fl2 = 0.85 + 0.15 * Math.sin(time * 13.7 + 1);
   const fk = Math.min(1, flash * 0.6);
@@ -1026,7 +1151,7 @@ function blow(s, name) {
   if (name && performance.now() - lastBlowToast > 6000) { lastBlowToast = performance.now(); toast(name, null, name + ' blaast op het vuur'); }
 }
 
-let ws = null, retry = 0, pingTimer = 0, sentLevel = -1, netOk = false, phones = 0, names = [], received = 0;
+let ws = null, retry = 0, pingTimer = 0, sentLevel = -1, sentZoom = 0, netOk = false, phones = 0, names = [], received = 0;
 let lastPhoneChange = 0, showUntil = performance.now() + 30000;
 function connect() {
   if (ws && ws.readyState <= 1) return;
@@ -1044,6 +1169,7 @@ function connect() {
     if (m.t === 'throw') { received++; throwItem(m.kind, m.aim, m.power, m.spin, m.name, m.pid); }
     else if (m.t === 'pull') pullFor(m.pid, m.name);
     else if (m.t === 'blow') blow(m.s, m.name);
+    else if (m.t === 'zoom') setZoom(m.on);
     else if (m.t === 'status') {
       if (m.phones !== phones) lastPhoneChange = performance.now();
       phones = m.phones; names = Array.isArray(m.names) ? m.names : [];
@@ -1055,14 +1181,22 @@ function connect() {
   };
 }
 
-setInterval(() => {
+// de telefoons weten hoe hoog het vuur staat en of er ingezoomd is
+function sendState() {
   const lvl = Math.round(fireLevel * 20) / 20;
-  if (ws && ws.readyState === 1 && lvl !== sentLevel) { sentLevel = lvl; ws.send(JSON.stringify({ t: 'fire', level: lvl })); }
-}, 1000);
+  if (ws && ws.readyState === 1 && (lvl !== sentLevel || viewGoal !== sentZoom)) {
+    sentLevel = lvl; sentZoom = viewGoal;
+    ws.send(JSON.stringify({ t: 'fire', level: lvl, zoom: viewGoal }));
+  }
+}
+setInterval(sendState, 1000);
+function setZoom(on) { viewGoal = on ? 1 : 0; sendState(); }
 
 setInterval(() => {
   const now = performance.now();
-  card.classList.toggle('dim', phones > 0 && now > showUntil && now - lastPhoneChange > 15000);
+  const quiet = phones > 0 && now > showUntil && now - lastPhoneChange > 15000;
+  card.classList.toggle('dim', quiet);
+  card.classList.toggle('away', quiet && viewGoal === 1);   // ingezoomd: niets voor het vuur laten staan
   const named = names.filter(Boolean);
   playersEl.textContent = !netOk ? 'Verbinden met de server…'
     : phones === 0 ? 'Nog niemand verbonden'
@@ -1096,6 +1230,7 @@ window.addEventListener('keydown', (e) => {
   if (/^[0-9]$/.test(e.key)) throwItem(ALL[(+e.key + 9) % 10], rand(-0.6, 0.6), 0.7, rand(-0.6, 0.6));
   else if (e.key === 'b') blow(0.9, '');
   else if (e.key === 'p') pullFor();
+  else if (e.key === 'z') setZoom(!viewGoal);
 });
 window.addEventListener('pointerdown', wake);
 function keepAwake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); } catch (e) { /* niet ondersteund */ } }
@@ -1130,6 +1265,8 @@ function warmUp() {
     b.obj.scale.setScalar(0.3);
     tmp.add(b.obj);
   });
+  servedMat.m = servedNutMaterial();
+  const nut = buildItem('chestnut'); nut.nutMesh.material = servedMat.m; nut.obj.position.set(0, 0.3, -0.1); tmp.add(nut.obj);
   scene.add(tmp);
   fireballs.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: 0.01, grow: 0, life: 0.2, dark: 0 });
   debris.spawn({ x: 0, y: 0.3, z: -0.2, vx: 0, vy: 0, vz: 0, size: [0.001, 0.001, 0.001], color: 0, glow: 0, life: 0.2 });
@@ -1216,7 +1353,8 @@ function frame(now) {
 }
 
 window.haardvuur = {
-  throwItem, blow, pull: (name) => pullFor(null, name),
+  throwItem, blow, pull: (name) => pullFor(null, name), zoom: setZoom,
+  get items() { return items.map((o) => ({ kind: o.kind, x: +o.x.toFixed(3), y: +o.y.toFixed(3), z: +o.z.toFixed(3), heat: +o.heat.toFixed(2), fuel: +o.fuel.toFixed(2), state: o.state })); },
   setTier(n) { if (TIERS[n]) { tierName = n; applyTier(); } },
   get state() { return { items: items.length, flying: flying.length, received, intensity, embers, fireLevel, Q, tier: tierName, workAvg, frameAvg, phones, names, netOk, room: roomCode, wind }; },
 };

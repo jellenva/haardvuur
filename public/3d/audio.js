@@ -134,7 +134,7 @@ function renderRoom(ac, sec = 0.8) {
 }
 
 export function createAudio() {
-  let ac = null, master, bus, fx, noise, brown, rocketBuf, crackBed, crackBed2, blowGain, nextCrackle = 0;
+  let ac = null, master, bus, fx, noise, brown, rocketBuf, crackBed, crackBed2, blowGain, fluteWave = null, nextCrackle = 0;
   const bank = { crack: [], pop: [], corn: [] };
   let voices = 0;
   const MAX_VOICES = 24;
@@ -350,6 +350,37 @@ export function createAudio() {
     popcorn() {
       if (!running()) return;
       play(pick(bank.corn), ac.currentTime + Math.random() * 0.01, 0.55 + Math.random() * 0.3, Math.random() * 1.2 - 0.6);
+    },
+    // kastanje die openspringt: een droge, doffe knal met wat stoom erachter
+    chestnut() {
+      if (!running()) return;
+      play(pick(bank.pop), ac.currentTime, 1.5, Math.random() * 0.8 - 0.4, bus, true);
+      noiseBurst({ dur: 0.1, gain: 0.8, f0: 1100, f1: 260, prio: true });
+      tone({ dur: 0.13, gain: 0.55, f0: 140, f1: 62, prio: true });
+      noiseBurst({ t: 0.03, dur: 0.5, gain: 0.07, type: 'highpass', f0: 3200, q: 0.5 });
+      crackle(0.3, 0.06, 'crack'); crackle(0.22, 0.13, 'crack');
+    },
+    // één noot op de blokfluit. Een echte blokfluit is geen zuivere toon: een paar zachte boventonen, hoorbare adem,
+    // een aanzet die van onder komt en een toonhoogte die wat zweeft. 'drop' laat de noot op het einde wegzakken.
+    flute({ f, dur, delay = 0, gain = 0.045, drop = 1 }) {
+      if (!running()) return;
+      const s = ac.currentTime + Math.max(0, delay), e = s + dur;
+      if (!fluteWave) fluteWave = ac.createPeriodicWave(new Float32Array(8), new Float32Array([0, 1, 0.1, 0.2, 0.03, 0.05, 0.012, 0.015]));
+      const o = ac.createOscillator(); o.setPeriodicWave(fluteWave);
+      if (!track(o, true)) return;
+      o.frequency.setValueAtTime(f * 0.955, s); o.frequency.exponentialRampToValueAtTime(f, s + 0.045);
+      for (let t = 0.13; t < dur - 0.08; t += 0.09) o.frequency.linearRampToValueAtTime(f * (1 + (Math.random() - 0.5) * 0.011), s + t);
+      o.frequency.linearRampToValueAtTime(f * (drop < 1 ? drop : 0.988), e);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(gain, s + 0.04); g.gain.linearRampToValueAtTime(gain * 0.8, e - 0.06); g.gain.linearRampToValueAtTime(0.0001, e);
+      o.connect(g); g.connect(fx); o.start(s); o.stop(e + 0.03);
+      // adem rond de toon
+      const b = ac.createBufferSource(); b.buffer = noise; b.loop = true;
+      if (!track(b, true)) return;
+      const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 1.9; bp.Q.value = 0.9;
+      const bg = ac.createGain();
+      bg.gain.setValueAtTime(0.0001, s); bg.gain.linearRampToValueAtTime(gain * 0.75, s + 0.02); bg.gain.linearRampToValueAtTime(gain * 0.2, s + 0.08); bg.gain.linearRampToValueAtTime(0.0001, e);
+      b.connect(bp); bp.connect(bg); bg.connect(fx); b.start(s, Math.random()); b.stop(e + 0.03);
     },
     // knalconfetti uit een cadeau
     popper() {

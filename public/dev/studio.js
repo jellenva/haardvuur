@@ -4,7 +4,7 @@ import * as THREE from '../lib/three/three.module.js';
 import { loadPhotos, setMaxAnisotropy } from '../3d/photo.js';
 import { noiseTexture } from '../3d/textures.js';
 import { shared } from '../3d/materials.js';
-import { initItemTextures, buildItem } from '../3d/items.js';
+import { initItemTextures, buildItem, servedNutMaterial } from '../3d/items.js';
 
 const log = (t) => { document.getElementById('log').textContent += '\n' + t; };
 const W = 600, H = 420;
@@ -54,6 +54,15 @@ function pose(it) {
   else if (k === 'roll') { o.rotation.set(0.3, -0.85, 0); }
   else if (k === 'ice') { o.rotation.set(0.35, -0.6, 0); }
   else if (k === 'corn') { o.rotation.set(0.3, -0.45, 0.04); }
+  else if (k === 'flute') { o.rotation.set(0.45, -0.4, 0.2); }
+  else if (k === 'chestnut') {
+    // een handvol: drie dichte en een open kastanje
+    o.rotation.set(-0.35, 0.3, 0.1); o.children[0].position.set(0.012, 0, 0.03);
+    for (const [x, y, z, rx, ry, rz, open] of [[-0.062, 0.002, 0.012, -0.5, -0.4, 0.5, 0], [-0.022, 0.012, -0.055, -0.2, 0.5, -0.3, 0], [0.072, 0.0, -0.012, -0.45, -0.25, -0.2, 1]]) {
+      const b = buildItem('chestnut'); if (open) { b.openNut(); b.nutMesh.material = servedNutMaterial(); b.nutMesh.material.emissiveIntensity = 0; }
+      b.obj.rotation.set(rx, ry, rz); b.obj.position.set(x, y, z); o.add(b.obj);
+    }
+  }
   else if (k === 'gift') { o.rotation.set(0.3, -0.55, 0); }
   else if (k === 'mallow' || k === 'sausage') { o.rotation.set(0.3, -0.3, -0.6); }
   else o.rotation.set(0.25, -0.5, 0);
@@ -66,7 +75,7 @@ async function save(name, canvas, quality) {
 }
 
 const KINDS = ['oak', 'beech', 'birch', 'pine', 'ash', 'cherry', 'sticks', 'cone', 'bat', 'pallet', 'tire', 'bag', 'plastic', 'paint',
-  'asbestos', 'tree', 'can', 'gas', 'dynamite', 'rocket', 'flour', 'water', 'roll', 'ice', 'corn', 'gift', 'mallow', 'sausage'];
+  'asbestos', 'tree', 'can', 'gas', 'dynamite', 'rocket', 'flour', 'water', 'roll', 'ice', 'corn', 'gift', 'mallow', 'sausage', 'flute', 'chestnut'];
 // ?only=roll,ice → enkel die opnieuw renderen
 const ONLY = new URLSearchParams(location.search).get('only');
 const small = document.createElement('canvas'); small.width = 180; small.height = 126;

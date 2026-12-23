@@ -11,17 +11,22 @@ oplaaiend vuur en knetterend geluid.
 Op de telefoon kies je in zes tabbladen:
 
 - **Hout**: eik, beuk, berk, den, es en kers, elk met een eigen brandduur, hitte en vonken
-- **Aanmaak**: takken, dennenappel, europallet (planken vallen eraf), baseballbat, wc-rol (gloeiende snippers)
+- **Aanmaak**: takken, dennenappel, europallet (planken vallen eraf), baseballbat, wc-rol (gloeiende snippers), blokfluit
+  (de hete lucht speelt er Vader Jacob op, steeds valser; blaas mee en ze speelt luider en sneller)
 - **Afval**: autoband (dikke zwarte rook), vuilzak, plastiek (blauwe vlammen), verfkan (deksel knalt eraf, gekleurd vuur), asbestplaat (knalt en barst), kerstboom
 - **Boem!**: benzinekan, gasbus (steekvlam, dan ontploffing), dynamiet (blaast alles de kamer in), vuurpijl (schiet de schouw in en ontploft daar),
   cadeau (het papier brandt weg, dan een verrassing: confetti, een vuurwerkfontein of steenkool)
 - **Blussen**: zak meel, emmer water (stoom, het vuur gaat bijna uit), ijsblok (sist, stoomt en smelt langzaam)
-- **Lekker**: maïskolf (de korrels ploffen open en popcorn vliegt de kamer in), marshmallow en worstje aan een stok:
+- **Lekker**: maïskolf (de korrels ploffen open en popcorn vliegt de kamer in), kastanjes (een handvol, die één voor één
+  openspringen en op de haardplaat belanden), marshmallow en worstje aan een stok:
   die hou je boven het vuur en haal je eruit met **Haal eruit!** op je gsm. De tv zegt hoe goed het gelukt is.
 
 Met **Blazen** blaas je in de microfoon van je gsm: het vuur laait op en er waait een vonkenregen uit het gloeibed
 (werkt enkel via de https-link). Het geluid is enkel het geknetter van het hout (in stereo, met wat galm van de stenen haard), zonder constant geruis.
 Je naam verschijnt op de tv.
+
+Met **Inzoomen** brengt de tv het vuur dichterbij, met **Uitzoomen** zie je weer de hele haard. De knop geldt voor iedereen:
+elke telefoon ziet of er ingezoomd is.
 
 De tv toont een 3D-haard (WebGL2 met Three.js) met gloed, hittetrilling, schaduwen en roet.
 Tv's draaien vast op 30 beeldjes per seconde; haalt een toestel dat niet, dan zakt de resolutie even. Kan het toestel geen
@@ -35,6 +40,7 @@ WebGL2, dan valt de pagina automatisch terug op de getekende 2D-versie (`tv.js`)
 | ↑ ← → ↓ | blok hout / takken / autoband / benzinekan gooien |
 | 1 – 9, 0 | de eerste tien objecten rechtstreeks |
 | p | de marshmallow of het worstje uit het vuur halen |
+| z | in- of uitzoomen op het vuur (op een toetsenbord) |
 
 Het vuur dooft vanzelf als niemand hout bijlegt: een blok brandt ongeveer 4 minuten.
 
@@ -83,7 +89,7 @@ Alle context (geschiedenis, beslissingen, wensen van de eigenaar, open punten, v
 ## Handig voor testen
 
 - `?room=ABCD` vaste kamercode
-- `?zoom=2` inzoomen op het vuur
+- `?zoom=2` nog dichter op het vuur dan de zoomknop (voor testen)
 - `?q=low|medium|high` vaste kwaliteit (anders automatisch)
 - `?debug` toont kwaliteit en beelden per seconde
 - `?fps=60` meer beeldjes per seconde (tv's draaien standaard vast op 30, andere toestellen op 60)

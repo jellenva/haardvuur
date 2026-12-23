@@ -7,7 +7,7 @@ const PHONE_PATH = new RegExp(`^/(${CODE})/?$`);
 
 const KINDS = new Set([
   "log", "oak", "beech", "birch", "pine", "ash", "cherry", "pallet", "sticks", "cone", "bat", "tire", "bag", "plastic", "paint", "asbestos", "tree",
-  "can", "gas", "dynamite", "rocket", "flour", "water", "roll", "ice", "corn", "gift", "mallow", "sausage",
+  "can", "gas", "dynamite", "rocket", "flour", "water", "roll", "ice", "corn", "gift", "mallow", "sausage", "flute", "chestnut",
 ]);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
 // Naam van een speler: hoogstens 16 tekens, geen stuurtekens of HTML-haakjes.
@@ -54,7 +54,8 @@ export class Room extends DurableObject {
     // Nieuwe telefoon krijgt meteen de huidige vuurstand
     if (role === "phone") {
       const tv = this.ctx.getWebSockets("tv")[0];
-      if (tv) this.send(server, { t: "fire", level: tv.deserializeAttachment()?.level ?? 0.5 });
+      const att = tv?.deserializeAttachment() || {};
+      if (tv) this.send(server, { t: "fire", level: att.level ?? 0.5, zoom: att.zoom || 0 });
     }
     this.broadcastStatus();
     return new Response(null, { status: 101, webSocket: client });
@@ -103,10 +104,17 @@ export class Room extends DurableObject {
       ws.serializeAttachment({ ...att, lastPull: now });
       const out = { t: "pull", pid: att.pid || "", name: att.name || "" };
       for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, out);
+    } else if (role === "phone" && msg.t === "zoom") {
+      // in- of uitzoomen op het vuur
+      const att = ws.deserializeAttachment() || {};
+      const now = Date.now();
+      if (now - (att.lastZoom || 0) < 250) return;
+      ws.serializeAttachment({ ...att, lastZoom: now });
+      for (const tv of this.ctx.getWebSockets("tv")) this.send(tv, { t: "zoom", on: msg.on ? 1 : 0 });
     } else if (role === "tv" && msg.t === "fire") {
-      const level = clamp(msg.level, 0, 1);
-      ws.serializeAttachment({ level });
-      for (const phone of this.ctx.getWebSockets("phone")) this.send(phone, { t: "fire", level });
+      const level = clamp(msg.level, 0, 1), zoom = msg.zoom ? 1 : 0;
+      ws.serializeAttachment({ level, zoom });
+      for (const phone of this.ctx.getWebSockets("phone")) this.send(phone, { t: "fire", level, zoom });
     }
   }
 

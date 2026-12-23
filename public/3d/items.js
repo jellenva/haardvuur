@@ -123,6 +123,28 @@ function extraTextures() {
     { map: giftPaper('#1b3f8a', '#e8eef8', 'flake'), ribbon: 0xd8dce4 },
     { map: giftPaper('#f2e6c8', '#c81e28', 'stripe'), ribbon: 0x1d6a3a },
   ];
+  // kastanje: links de glanzende bruine schil (boven de punt, onder de lichte vlek), rechts het gele vruchtvlees
+  T.nut = canvasTex(512, 256, (g, w, h) => {
+    const sw = w * 0.72;
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#8a6a48'); gr.addColorStop(0.07, '#3c1a0c'); gr.addColorStop(0.3, '#7a3314'); gr.addColorStop(0.62, '#8e4219'); gr.addColorStop(0.8, '#5a2410'); gr.addColorStop(1, '#5a2410');
+    g.fillStyle = gr; g.fillRect(0, 0, sw, h);
+    for (let i = 0; i < 240; i++) {
+      const x = rand(0, sw); g.strokeStyle = (Math.random() < 0.6 ? 'rgba(40,12,4,' : 'rgba(196,110,52,') + rand(0.08, 0.3).toFixed(2) + ')'; g.lineWidth = rand(0.6, 2.4);
+      g.beginPath(); g.moveTo(x, rand(0, h * 0.3)); g.lineTo(x + rand(-6, 6), rand(h * 0.45, h * 0.82)); g.stroke();
+    }
+    g.fillStyle = '#b89468'; g.beginPath(); g.moveTo(0, h);
+    for (let x = 0; x <= sw; x += 8) g.lineTo(x, h * 0.85 + Math.sin(x * 0.09) * 3 + rand(-1.5, 1.5));
+    g.lineTo(sw, h); g.fill();
+    for (let i = 0; i < 260; i++) { g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '120,88,56' : '222,196,156') + ',.5)'; g.fillRect(rand(0, sw), rand(h * 0.87, h), 2, 2); }
+    g.fillStyle = '#f0d592'; g.fillRect(sw, 0, w - sw, h);
+    for (let i = 0; i < 26; i++) {
+      g.strokeStyle = 'rgba(168,112,44,' + rand(0.2, 0.55).toFixed(2) + ')'; g.lineWidth = rand(0.8, 2.6);
+      let x = rand(sw + 6, w), y = rand(0, h); g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x = Math.max(sw + 5, x + rand(-16, 16)); y += rand(-18, 18); g.lineTo(x, y); }
+      g.stroke();
+    }
+  }).t;
   // marshmallow: poederig wit; worst: vlekkerig vel
   T.mallow = canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h);
@@ -157,6 +179,85 @@ export function skewerModel(kind, len = 1.9, foodScale = 1) {
   food.scale.setScalar(foodScale);
   g.add(food);
   return { obj: g, food, mat, foodScale };
+}
+
+// Meerdere vormen samenvoegen tot één geometrie: één tekenbeurt in plaats van tien.
+function mergeGeos(list) {
+  const pos = [], nor = [], uv = [], idx = [];
+  for (const g of list) {
+    const base = pos.length / 3, p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); uv.push(t.getX(i), t.getY(i)); }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx.push(base + g.index.getX(i)); else for (let i = 0; i < p.count; i++) idx.push(base + i);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setIndex(idx);
+  return out;
+}
+
+// Kastanje, dicht of opengesprongen. De schil is een bol met vooraan (+Z) vier flapjes: het kruisje dat je er
+// voor het poffen insnijdt. Dicht zie je enkel de kieren, open klappen ze naar buiten en puilt het vruchtvlees eruit.
+const NUT_R = 0.03, NUT_S = [1, 0.92, 0.74], NUT_T0 = 1.05;
+function nutShell(p) {
+  // punt bovenaan, platte onderkant
+  const taper = 1 - 0.22 * Math.max(0, p.y) ** 2;
+  p.set(p.x * taper, Math.max(p.y, -0.8) + 0.9 * Math.max(0, p.y - 0.72) ** 2 * 4, p.z * taper);
+  return p.set(p.x * NUT_S[0], p.y * NUT_S[1], p.z * NUT_S[2]);
+}
+function nutGeometry(open) {
+  const parts = [], v = new THREE.Vector3(), n = new THREE.Vector3();
+  const shape = (geo) => {
+    geo.rotateX(Math.PI / 2);
+    const p = geo.attributes.position, nr = geo.attributes.normal, t = geo.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      t.setXY(i, (Math.atan2(v.x, v.z) / (Math.PI * 2) + 0.5) * 0.7 + 0.005, Math.min(0.99, Math.max(0.01, (v.y + 0.8) / 1.8)));
+      nutShell(v); p.setXYZ(i, v.x, v.y, v.z);
+      n.set(v.x / NUT_S[0] ** 2, v.y / NUT_S[1] ** 2, v.z / NUT_S[2] ** 2).normalize(); nr.setXYZ(i, n.x, n.y, n.z);
+    }
+    return geo;
+  };
+  parts.push(shape(new THREE.SphereGeometry(1, 32, 14, 0, Math.PI * 2, NUT_T0, Math.PI - NUT_T0)));
+  for (let k = 0; k < 4; k++) {
+    const a = (k + 0.5) * Math.PI / 2 + Math.PI / 4, out = new THREE.Vector3(-Math.cos(a), 0, Math.sin(a));
+    const geo = shape(new THREE.SphereGeometry(1, 8, 6, a - Math.PI / 4, Math.PI / 2, 0.02, NUT_T0 - 0.02));
+    const dir = new THREE.Vector3(out.x, -out.z, 0);   // zelfde draai als rotateX(90°)
+    if (open) curlFlap(geo, a, dir, [1.15, 0.2, 0.05, 0.35][k]);
+    else geo.translate(dir.x * 0.022, dir.y * 0.022, 0);
+    parts.push(geo);
+  }
+  // dicht: net onder de schil; open: een onregelmatige bobbel die uit de opening puilt
+  const flesh = new THREE.SphereGeometry(open ? 0.84 : 0.93, 24, 16);
+  if (open) { wobble(flesh, 0.16, 2.3); flesh.scale(NUT_S[0], NUT_S[1], NUT_S[2] * 1.1); flesh.translate(0, -0.02, 0.24); }
+  else { const p = flesh.attributes.position; for (let i = 0; i < p.count; i++) { nutShell(v.fromBufferAttribute(p, i)); p.setXYZ(i, v.x, Math.max(v.y, -0.68), v.z); } }
+  const t = flesh.attributes.uv;
+  for (let i = 0; i < t.count; i++) t.setXY(i, 0.745 + t.getX(i) * 0.24, t.getY(i));
+  parts.push(flesh);
+  const g = mergeGeos(parts); g.scale(NUT_R, NUT_R, NUT_R);
+  return g;
+}
+// Eén flapje van de schil krult vanaf zijn rand naar buiten, zoals bij een echte gepofte kastanje: de rand blijft
+// vastzitten, de punt staat het verst weg. 'end' is de hoek (radialen) van het uiteinde: 0 = helemaal opengeklapt.
+function curlFlap(geo, a, dir, end) {
+  const p = geo.attributes.position, start = Math.PI - NUT_T0, side = new THREE.Vector3(-dir.y, dir.x, 0), v = new THREE.Vector3();
+  let i = 0;
+  for (let iy = 0; iy <= 6; iy++) for (let ix = 0; ix <= 8; ix++, i++) {
+    const th = 0.02 + iy / 6 * (NUT_T0 - 0.02), ph = a - Math.PI / 4 + ix / 8 * Math.PI / 2;
+    const lat = Math.sin(ph - a) * Math.sin(th);          // breedte van het flapje: loopt uit in een punt
+    let o = Math.cos(ph - a) * Math.sin(NUT_T0), z = Math.cos(NUT_T0);
+    const len = NUT_T0 - th;
+    for (let q = 0; q < 12; q++) { const u = (q + 0.5) / 12 * len, ang = start + (end - start) * Math.min(1, u / 0.45) - Math.max(0, u - 0.6) * 0.8; o += Math.cos(ang) * len / 12; z += Math.sin(ang) * len / 12; }
+    v.copy(dir).multiplyScalar(o).addScaledVector(side, lat); v.z = z;
+    p.setXYZ(i, v.x * NUT_S[0], Math.max(-0.95, v.y) * NUT_S[1], v.z * NUT_S[2]);
+  }
+  geo.computeVertexNormals();
+}
+let NUT = null;
+// gepofte kastanje die uit het vuur gesprongen is: met wat eigen licht, want op de haardplaat staat ze in tegenlicht
+export function servedNutMaterial() {
+  return new THREE.MeshStandardMaterial({ map: T.nut, roughness: 0.42, side: THREE.DoubleSide, color: 0xdccbb0, emissive: 0xffd8a8, emissiveMap: T.nut, emissiveIntensity: 0.12 });
 }
 
 // Organische vervorming zonder naden (zelfde verschuiving voor punten op dezelfde plek).
@@ -574,6 +675,47 @@ const BUILDERS = {
     return { obj: new THREE.Mesh(geo, m), rx: 0.05, rz: 0.045, h: 0.08, mats: [m], flames: [{ dx: 0, w: 0.14, h: 0.16 }],
       orient: (o) => o.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)) };
   },
+  // blokfluit: gedraaid hout met ivoorkleurige ringen, een venster en zeven vingergaten (die gloeien als het binnenin brandt)
+  flute() {
+    const g = new THREE.Group();
+    const veneer = photo('oak_veneer_01', 'diff');
+    const wood = burnMaterial({ map: veneer || T.split.map, color: 0xe2a66c, roughness: 0.42, emissiveMap: T.cracksFine });
+    // van de voet (links) naar het mondstuk (rechts)
+    const prof = [[0.007, -0.2], [0.0165, -0.2], [0.019, -0.193], [0.0195, -0.182], [0.0165, -0.17], [0.0148, -0.155], [0.0165, -0.142], [0.0168, -0.134],
+      [0.0135, -0.13], [0.0142, -0.05], [0.0152, 0.04], [0.0158, 0.066], [0.0195, 0.07], [0.0212, 0.082], [0.0208, 0.095], [0.0188, 0.104], [0.0184, 0.15], [0.0176, 0.172], [0.0145, 0.194], [0.0115, 0.2], [0, 0.2]]
+      .map(([x, y]) => new THREE.Vector2(x, y));
+    const body = new THREE.LatheGeometry(prof, 24);
+    // het mondstuk loopt onderaan schuin toe
+    const p = body.attributes.position;
+    for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.155) p.setZ(i, Math.max(p.getZ(i), -0.018 + (y - 0.155) / 0.045 * 0.021)); }
+    body.computeVertexNormals();
+    g.add(new THREE.Mesh(body, wood));
+    const ring = (y, r, hh) => { const c = new THREE.CylinderGeometry(r, r, hh, 24, 1); c.translate(0, y, 0); return c; };
+    const ivory = burnMaterial({ color: 0xe9dcc0, roughness: 0.35, emissiveMap: T.cracksFine });
+    g.add(new THREE.Mesh(mergeGeos([ring(0.088, 0.0216, 0.007), ring(-0.138, 0.0174, 0.006), ring(-0.19, 0.0200, 0.005)]), ivory));
+    // venster met de schuine lip, en de gaten
+    const lip = new THREE.PlaneGeometry(0.0115, 0.02); lip.rotateX(0.03); lip.translate(0, 0.1325, 0.0193);
+    g.add(new THREE.Mesh(lip, burnMaterial({ color: 0xe0b078, roughness: 0.6, emissiveMap: T.cracksFine })));
+    const holeM = new THREE.MeshStandardMaterial({ color: 0x0c0604, roughness: 1, emissive: 0xff6a18, emissiveIntensity: 0 });
+    const holes = [[0.045, 0.0156], [0.022, 0.0153], [-0.001, 0.015], [-0.03, 0.0147], [-0.053, 0.0145], [-0.076, 0.0142], [-0.1, 0.0140]].map(([y, z], k) => {
+      const c = new THREE.CircleGeometry(k > 4 ? 0.0036 : 0.0044, 12); c.translate(0, y, z + 0.0004); return c;
+    });
+    const win = new THREE.PlaneGeometry(0.0115, 0.0055); win.translate(0, 0.1455, 0.0192); holes.push(win);
+    g.add(new THREE.Mesh(mergeGeos(holes), holeM));
+    g.rotation.set(0, -0.55, -Math.PI / 2, 'ZXY');   // plat, met de gaten schuin naar boven en naar de kijker
+    const wrap = new THREE.Group(); wrap.add(g);
+    return { obj: wrap, rx: 0.2, rz: 0.022, h: 0.042, mats: [wood, ivory], flute: true, holeM, licks: 1,
+      flames: [{ dx: -0.13, w: 0.11, h: 0.17 }, { dx: 0.05, w: 0.12, h: 0.19 }], orient: (o) => o.rotation.set(0, rand(-0.35, 0.35), rand(-0.05, 0.05)) };
+  },
+  // één kastanje (je gooit er telkens een handvol)
+  chestnut() {
+    if (!NUT) NUT = { closed: nutGeometry(false), open: nutGeometry(true) };
+    const m = burnMaterial({ map: T.nut, roughness: 0.32, side: THREE.DoubleSide, emissiveMap: T.cracksFine });
+    const mesh = new THREE.Mesh(NUT.closed, m); mesh.scale.setScalar(rand(0.92, 1.08));
+    const wrap = new THREE.Group(); wrap.add(mesh);
+    return { obj: wrap, rx: 0.031, rz: 0.028, h: 0.046, mats: [m], nut: true, nutMesh: mesh, openNut: () => { mesh.geometry = NUT.open; },
+      flames: [{ dx: 0, w: 0.09, h: 0.13 }], orient: (o) => o.rotation.set(rand(-0.75, -0.25), rand(-0.6, 0.6), rand(-1.4, 1.4)) };
+  },
   // marshmallow en worstje aan een stok (voor de telefoonafbeelding; op de tv komt een lange stok)
   mallow() { const k = skewerModel('mallow', 0.34); k.obj.rotation.set(0, 0, 0); const w = new THREE.Group(); w.add(k.obj); k.obj.rotation.y = Math.PI / 2; return { obj: w, rx: 0.17, rz: 0.03, h: 0.05, mats: [], flames: [], orient: (o) => o.rotation.set(0, 0, 0.55) }; },
   sausage() { const k = skewerModel('sausage', 0.34); const w = new THREE.Group(); w.add(k.obj); k.obj.rotation.y = Math.PI / 2; return { obj: w, rx: 0.17, rz: 0.03, h: 0.05, mats: [], flames: [], orient: (o) => o.rotation.set(0, 0, 0.55) }; },
@@ -637,6 +779,8 @@ export const DEFS = {
   corn:     { label: 'een maïskolf',  burn: 1 / 90,  ignite: 2.5, power: 0.5, smoke: 0.8, dark: 0.2,  sparks: 1,   pops: 0,   ember: 0.05, thud: 0.4, flameH: 0.8 },
   gift:     { label: 'een cadeau',    burn: 1 / 45,  ignite: 1.0, power: 1.4, smoke: 1.6, dark: 0.25, sparks: 3,   pops: 0.5, ember: 0.1,  thud: 0.6, flameH: 1.1, flakes: 8 },
   coal:     { label: 'steenkool',     burn: 1 / 300, ignite: 3,   power: 1.3, smoke: 0.6, dark: 0.45, sparks: 0.6, pops: 0,   ember: 0.4,  thud: 0.7, flameH: 0.8 },
+  flute:    { label: 'een blokfluit', burn: 1 / 75,  ignite: 2.2, power: 0.7, smoke: 1.0, dark: 0.15, sparks: 1.5, pops: 0.3, ember: 0.08, thud: 0.45, flameH: 0.95 },
+  chestnut: { label: 'kastanjes',     burn: 1 / 45,  ignite: 4,   power: 0.1, smoke: 0.3, dark: 0.15, sparks: 0.4, pops: 0,   ember: 0.01, thud: 0.16, flameH: 0.8 },
   mallow:   { label: 'een marshmallow', burn: 0,     ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0 },
   sausage:  { label: 'een worstje',   burn: 0,       ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0 },
   flour:    { label: 'een zak meel',  burn: 0,       ignite: 99,  power: 0,   smoke: 0,   dark: 0,    sparks: 0,   pops: 0,   ember: 0,    thud: 0.5 },

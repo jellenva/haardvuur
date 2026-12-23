@@ -1,7 +1,7 @@
 # Overdracht Haardvuur
 
-Stand van zaken op 19 december 2026. Dit document bundelt alles wat er tijdens het bouwen besproken,
-beslist en geleerd is (sessies met Claude Code op 4 en 5 december 2026), zodat iemand anders het
+Stand van zaken op 23 december 2026. Dit document bundelt alles wat er tijdens het bouwen besproken,
+beslist en geleerd is (sessies met Claude Code sinds 4 december 2026), zodat iemand anders het
 project kan overnemen. Lees eerst de [README](../README.md) voor wat de app doet en hoe je ze start.
 
 ## In het kort
@@ -11,7 +11,7 @@ project kan overnemen. Lees eerst de [README](../README.md) voor wat de app doet
 - **Live:** `https://harveysfireplace.<subdomein>.workers.dev` (de tv-pagina; een telefoon wordt automatisch
   naar de bediening gestuurd). Het volledige adres krijg je van de eigenaar; het staat bewust niet in deze
   openbare repo.
-- **Code:** deze repo, privé. Elke commit op `main` wordt automatisch online gezet door Cloudflare
+- **Code:** deze repo (openbaar). Elke commit op `main` wordt automatisch online gezet door Cloudflare
   Workers Builds (Worker `harveysfireplace`, gratis plan). De status van een build zie je als check
   "Workers Builds: harveysfireplace" bij de commit op GitHub.
 - **Toestellen van de eigenaar:** een Samsung S95 van 77 inch (OLED, Tizen, browser-app "Internet") en
@@ -42,22 +42,23 @@ telefoon ──swipe──▶ Cloudflare Worker ──▶ Durable Object "kamer 
 
 | Van → naar | Bericht |
 | --- | --- |
-| telefoon → worker | `{t:'name', name}` · `{t:'throw', kind, aim, power, spin}` · `{t:'blow', s}` · `{t:'pull'}` |
-| worker → tv | `throw` (+ `name`, `pid`) · `blow` (+ `name`) · `pull` (`pid`, `name`) · `status` |
-| tv → worker → telefoons | `{t:'fire', level}` (hoe hard het brandt, voor de balk op de telefoon) |
+| telefoon → worker | `{t:'name', name}` · `{t:'throw', kind, aim, power, spin}` · `{t:'blow', s}` · `{t:'pull'}` · `{t:'zoom', on}` |
+| worker → tv | `throw` (+ `name`, `pid`) · `blow` (+ `name`) · `pull` (`pid`, `name`) · `zoom` (`on`) · `status` |
+| tv → worker → telefoons | `{t:'fire', level, zoom}` (hoe hard het brandt, voor de balk op de telefoon, en of er ingezoomd is, voor de zoomknop) |
 | worker → iedereen | `{t:'status', tvs, phones, names}` |
 
-De worker remt: `throw` en `pull` hoogstens om de 250 ms, `blow` om de 80 ms. Enkel soorten uit `KINDS`
+De worker remt: `throw`, `pull` en `zoom` hoogstens om de 250 ms, `blow` om de 80 ms. Enkel soorten uit `KINDS`
 worden doorgelaten. `pid` is een korte id per telefoon (door de worker gegeven), zodat de tv weet welke
 stok eruit moet bij "Haal eruit!".
 
-### Objecten (29)
+### Objecten (31)
 
 Tabbladen op de telefoon: **Hout** (eik, beuk, berk, den, es, kers), **Aanmaak** (takken, dennenappel,
-europallet, baseballbat, wc-rol), **Afval** (autoband, vuilzak, plastiek, verfkan, asbestplaat, kerstboom),
+europallet, baseballbat, wc-rol, blokfluit), **Afval** (autoband, vuilzak, plastiek, verfkan, asbestplaat, kerstboom),
 **Boem!** (benzinekan, gasbus, dynamiet, vuurpijl, cadeau), **Blussen** (zak meel, emmer water, ijsblok),
-**Lekker** (maïskolf, marshmallow, worstje). Plus `log` (gewoon blok) voor de afstandsbediening.
+**Lekker** (maïskolf, kastanjes, marshmallow, worstje). Plus `log` (gewoon blok) voor de afstandsbediening.
 Marshmallow en worstje zijn geen objecten in het vuur maar stokken (`ROAST` in `tv3d.js`, maximaal 3).
+Eén worp kastanjes is een handvol van 2 tot 5 losse objecten (`batch`); ze tellen niet mee bij het maximum aantal blokken.
 
 ## Wat de eigenaar belangrijk vindt
 
@@ -86,6 +87,8 @@ Deze wensen zijn uitdrukkelijk gezegd; hou ze aan tenzij de eigenaar iets anders
 | 5 dec | `c9ec87b` | Wc-rol, ijsblok, maïs/popcorn, cadeau, marshmallow en worstje roosteren; enkel geknetter; nieuwe vuurpijl; blazen valt meer op |
 | 5 dec | `2a2dd94` | Geknetter opnieuw opgebouwd (stereo, galm, geen zuivere tonen); meer licht in de kamer |
 | 5 dec | `d09d9ad` | Geen zwarte beeldjes meer bij het aanpassen van de resolutie |
+| 19 dec | `8e7ab11` | Dit overdrachtsdocument, `CLAUDE.md` en de scripts |
+| 23 dec | | Blokfluit, kastanjes en de zoomknop |
 
 ## Open punten
 
@@ -178,8 +181,8 @@ Chromecast vanuit Chrome op Android) en het vuur als YouTube-stream (seconden ve
   op hetzelfde wifi). Tv: `http://<ip>:8787`, telefoon: QR-code scannen.
 - **Handige parameters:** `?room=ABCD` (vaste code), `?debug`, `?q=low|medium|high|ultra` (vaste kwaliteit),
   `?fps=60`, `?zoom=2`, `?r=2d`, `?throw=dynamite`, `?tv`. Toetsen: OK/Enter (geluid aan, volledig scherm),
-  pijltjes en 1–9/0 (gooien), `b` (blazen), `p` (stok eruit halen). In de console:
-  `haardvuur.throwItem('gift', 0, 0.7, 0.3, 'Test')` en `haardvuur.state`.
+  pijltjes en 1–9/0 (gooien), `b` (blazen), `p` (stok eruit halen), `z` (zoomen). In de console:
+  `haardvuur.throwItem('gift', 0, 0.7, 0.3, 'Test')` `haardvuur.zoom(1)`, `haardvuur.state` en `haardvuur.items`.
 - **Let op bij testen in een achtergrondtab:** de browser vertraagt dan `requestAnimationFrame`. Dan lijkt het
   traag en hangen gegooide dingen in de lucht. Dat is geen fout in de app.
 - **Afbeeldingen voor de telefoon opnieuw renderen:** zie README (studio + `scripts/save-server.mjs`).
@@ -206,7 +209,12 @@ Chromecast vanuit Chrome op Android) en het vuur als YouTube-stream (seconden ve
 - **Durable Objects op het gratis plan:** enkel de SQLite-variant (`new_sqlite_classes` in `wrangler.jsonc`).
 - **De Worker-naam** in `wrangler.jsonc` moet `harveysfireplace` blijven, gelijk aan die in Cloudflare.
 - **Tegenlicht:** objecten vóór het vuur worden donkere silhouetten. Popcorn, eten aan de stok en het ijsblok
-  krijgen daarom een beetje eigen licht (emissive), anders zie je ze niet.
+  krijgen daarom een beetje eigen licht (emissive), anders zie je ze niet. Bij `burnMaterial` kan dat met `uLit`
+  (blokfluit en kastanjes): verkoold blijft het dan gewoon zwart.
+- **Zoomen verandert enkel de camera** (`applyView()`), nooit het tekenvlak. Alles wat van de camera afhangt (grootte van de
+  vonken, plek van de hittetrilling) staat in die functie. Ingezoomd kost een beeldje ongeveer 10% meer (gemeten op een Mac).
+- **De lokale server herstart als je een bestand bewaart.** Herlaad je op dat moment de tv-pagina, dan kan ze op de 2D-reserve
+  terugvallen. Gewoon nog eens herladen.
 
 ## Een nieuw object toevoegen
 

@@ -566,7 +566,7 @@
   const FALLBACK = { tire: 'log', can: 'sticks', tree: 'sticks', rocket: 'cone', bat: 'log', bag: 'sticks', plastic: 'sticks',
     paint: 'cone', asbestos: 'log', dynamite: 'sticks', gas: 'cone',
     oak: 'log', beech: 'log', birch: 'log', pine: 'log', ash: 'log', cherry: 'log', pallet: 'log',
-    roll: 'sticks', corn: 'cone', gift: 'log' };   // ijsblok, marshmallow en worstje: niets
+    roll: 'sticks', corn: 'cone', gift: 'log', flute: 'sticks', chestnut: 'cone' };   // ijsblok, marshmallow en worstje: niets
   function throwWood(kind, aim, power, spin) {
     if (!DEFS[kind]) kind = FALLBACK[kind];
     if (!DEFS[kind]) return;

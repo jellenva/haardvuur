@@ -3,18 +3,19 @@ import * as THREE from '../lib/three/three.module.js';
 
 export const shared = { time: { value: 0 }, noise: { value: null }, soot: { value: 0 } };
 
-// Brandbaar materiaal. Per object stuur je userData.burn bij: uChar (verkoold), uAsh (as), uWet (nat).
+// Brandbaar materiaal. Per object stuur je userData.burn bij: uChar (verkoold), uAsh (as), uWet (nat) en uLit
+// (wat eigen licht voor kleine dingen die in tegenlicht liggen; verkoold blijft het gewoon zwart).
 // De gloed zelf loopt via emissiveIntensity × emissiveMap (de scheuren), hier met een kloppend sintelpatroon.
 export function burnMaterial(opts) {
   const m = new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.92, metalness: 0, emissive: 0xff5a14, emissiveIntensity: 0 }, opts));
-  const u = { uChar: { value: 0 }, uAsh: { value: 0 }, uWet: { value: 0 } };
+  const u = { uChar: { value: 0 }, uAsh: { value: 0 }, uWet: { value: 0 }, uLit: { value: 0 } };
   m.userData.burn = u;
   m.userData.base = m.color.clone();
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, { uTime: shared.time, uNoise: shared.noise });
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uChar, uAsh, uWet, uTime;
+uniform float uChar, uAsh, uWet, uLit, uTime;
 uniform sampler2D uNoise;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 #ifdef USE_MAP
@@ -33,9 +34,10 @@ uniform sampler2D uNoise;`)
   float pulse = 0.35 + 1.1 * texture2D(uNoise, bUv * 1.7 + vec2(uTime * 0.035, uTime * 0.06)).g;
   // niet overal even fel: sommige plekken gloeien, andere zijn dof en zwart
   float glowPatch = smoothstep(0.32, 0.75, texture2D(uNoise, bUv * 0.8 + 0.5).b);
-  totalEmissiveRadiance *= pulse * (0.15 + 0.85 * glowPatch) * (1.0 - 0.75 * ashMask) * (1.0 - uWet);`);
+  totalEmissiveRadiance *= pulse * (0.15 + 0.85 * glowPatch) * (1.0 - 0.75 * ashMask) * (1.0 - uWet);
+  totalEmissiveRadiance += diffuseColor.rgb * uLit;`);
   };
-  m.customProgramCacheKey = () => 'burn-v1';
+  m.customProgramCacheKey = () => 'burn-v2';
   return m;
 }
 
